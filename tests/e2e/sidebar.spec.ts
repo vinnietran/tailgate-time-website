@@ -11,7 +11,7 @@ test("workspace navigation highlights only the current destination", async ({ pa
 });
 
 test("collapsed navigation preserves accessible labels and saved preference", async ({ page, isMobile }) => {
-  test.skip(isMobile, "Mobile uses horizontally scrollable navigation.");
+  test.skip(isMobile, "Mobile uses the bottom navigation bar.");
   await page.goto("/dashboard/host-page");
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
   await expect(page.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-expanded", "false");

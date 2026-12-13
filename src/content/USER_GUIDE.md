@@ -36,27 +36,24 @@ On eligible accounts, a 2.0 release tour may appear with highlights like:
 ---
 
 ## 3. Main Navigation
-Bottom tabs:
-- **Home**
-- **Create**
-- **Discover**
+On the website, use the sidebar on a computer or the bottom navigation on a phone.
 
-Other major screens are opened from cards, buttons, notifications, and profile settings.
+- **My Tailgates** opens your dashboard. On a phone, select **Home**.
+- **Discover** shows public events.
+- **Create Tailgate** starts a new event.
+- **Host Page** lets you edit your public profile and preview it before saving.
+- **Account & Payouts** contains your settings and payouts. On a phone, select **Profile**.
+
+Use **Appearance** to choose Light, Dark or System. Your browser remembers this choice.
 
 ---
 
 ## 4. Home (Dashboard)
-Home focuses on your upcoming activity:
-- **Your next tailgate** card
-- **Upcoming tailgates** list
-- Spotlight cards for:
-  - Discovering open tailgates
-  - Hosting your own event
-  - Sponsored/featured content
-- Quick access to **View all tailgates**
+Start with your next tailgate. For an invite-only event you host, **Invite guests** opens the invitation tools and **Guest list** takes you to the responses.
 
-If you are hosting the event, tapping goes to **Host Dashboard**.
-If you are attending, tapping goes to **Event Details**.
+- **Check in guests** lists events you host or co-host. Open ticket check-in for a paid event, the guest list for a private event, or attendance for a free public event.
+- Switch between **Upcoming** and **Past** to find an event. You can filter by hosting, attending or payout status.
+- **My Host Page** opens the page editor. **View payouts** takes you to your account.
 
 ---
 
@@ -92,20 +89,13 @@ If payouts are not ready, setup prompts appear in the flow.
 ---
 
 ## 6. Discover Tailgates
-Discover shows **open** events near a location.
+Browse public free and paid events. Invite-only events are excluded.
 
-You can:
-- Use current location.
-- Search by ZIP/city text.
-- Switch between **list** and **map** views.
-- Open event details directly from cards or map markers.
-
-Cards include:
-- Visibility (`Open • Free` / `Open • Paid`)
-- Price (for paid events)
-- Distance
-- Host name
-- Cover image(s)
+- **Explore** lets you search by team, venue, event or host. Enter a city, ZIP code or address, or choose your current location.
+- **Filters** narrows results by date, price, distance, availability or host.
+- Switch between **List** and **Map**. Choose a card or marker for event details.
+- **For you** uses your favorite teams and places. Tap a bookmark to put an event in **Saved**.
+- Saved events and preferences stay in this browser. Guest selections are separate from signed-in selections.
 
 ---
 

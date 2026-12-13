@@ -100,6 +100,7 @@ export default function AccountPayouts() {
     setProfilePhotoOverride(null);
   }, [user?.uid]);
 
+  const [brokenPhoto, setBrokenPhoto] = useState<string | null>(null);
   const photoURL = profilePhotoOverride ?? profile?.photoURL ?? user?.photoURL ?? null;
   const profileInitial = (profileDisplayName || email || "H").slice(0, 1).toUpperCase();
   const connectRedirectPath = `${location.pathname}${location.search}`;
@@ -461,8 +462,6 @@ export default function AccountPayouts() {
       <section className="payouts-page">
         <header className="payouts-dashboard-intro">
           <div>
-            <p className="payouts-dashboard-eyebrow">Host finance</p>
-            <h2>Account &amp; payouts</h2>
             <p>Track ticket revenue, keep payouts ready, and manage your account.</p>
           </div>
           <Link className="secondary-button" to="/account/payout-history">
@@ -487,8 +486,8 @@ export default function AccountPayouts() {
                 disabled={photoUploading}
                 onClick={() => photoInputRef.current?.click()}
               >
-                {photoURL ? (
-                  <img src={photoURL} alt={profileDisplayName || "Profile"} />
+                {photoURL && photoURL !== brokenPhoto ? (
+                  <img src={photoURL} alt={profileDisplayName || "Profile"} onError={() => setBrokenPhoto(photoURL)} />
                 ) : (
                   <span>{profileInitial}</span>
                 )}

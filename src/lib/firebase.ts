@@ -5,9 +5,9 @@ import {
   ReCaptchaV3Provider,
   type AppCheck
 } from "firebase/app-check";
-import { getAnalytics, isSupported, logEvent, type Analytics } from "firebase/analytics";
+import { initializeAnalytics, isSupported, logEvent, type Analytics } from "firebase/analytics";
 import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore } from "firebase/firestore";
 import { getFunctions } from "firebase/functions";
 import { getStorage } from "firebase/storage";
 
@@ -44,7 +44,14 @@ export const app = hasConfig
   : null;
 
 export const auth = app ? getAuth(app) : null;
-export const db = app ? getFirestore(app) : null;
+// WebKit can buffer a live Listen stream until its first keepalive. Let each
+// response finish as soon as the server sends data on those browsers.
+const usesWebKit = typeof navigator !== "undefined" && navigator.vendor === "Apple Computer, Inc.";
+export const db = !app
+  ? null
+  : usesWebKit
+    ? initializeFirestore(app, { experimentalForceLongPolling: true })
+    : getFirestore(app);
 export const functions = app ? getFunctions(app) : null;
 export const storage = app ? getStorage(app) : null;
 
@@ -82,7 +89,7 @@ function getAnalyticsInstance() {
 
   if (!analyticsPromise) {
     analyticsPromise = isSupported()
-      .then((supported) => (supported ? getAnalytics(app) : null))
+      .then((supported) => (supported ? initializeAnalytics(app, { config: { send_page_view: false } }) : null))
       .catch(() => null);
   }
 
@@ -98,7 +105,8 @@ export function trackPageView(path: string) {
     if (!analytics) return;
     try {
       logEvent(analytics, "page_view", {
-        page_location: window.location.href,
+        page_location: window.location.origin + path,
+        page_referrer: document.referrer ? new URL(document.referrer).origin : "",
         page_path: path,
         page_title: document.title
       });

@@ -1,46 +1,22 @@
 import { Link } from "react-router-dom";
-import { IconCheckin, IconPayout, IconSpark } from "./Icons";
+import { IconCheckin, IconChevronLeft, IconPayout, IconUser } from "./Icons";
 
 const actions = [
-  {
-    label: "View Payouts",
-    description: "Track Stripe payouts and balances",
-    to: "/account",
-    icon: <IconPayout />
-  },
-  {
-    label: "Check-in Guests",
-    description: "Open today's check-in tools",
-    to: "/checkin",
-    icon: <IconCheckin />
-  },
-  {
-    label: "Create Tailgate",
-    description: "Start a new tailgate now",
-    to: "/tailgates/new",
-    icon: <IconSpark />
-  }
+  { label: "Check in guests", to: "/checkin", icon: <IconCheckin /> },
+  { label: "My Host Page", to: "/dashboard/host-page", icon: <IconUser /> },
+  { label: "View payouts", to: "/account", icon: <IconPayout /> }
 ];
 
 export default function QuickActionsBar() {
   return (
-    <section className="quick-actions">
-      <div className="quick-actions-header">
-        <h2>Quick Actions</h2>
-        <p>Jump straight into your highest value tools.</p>
-      </div>
-      <div className="quick-actions-grid">
-        {actions.map((action) => (
-          <Link key={action.label} to={action.to} className="quick-action-card">
-            <div className="quick-action-icon">{action.icon}</div>
-            <div>
-              <p className="quick-action-kicker">Shortcut</p>
-              <p className="quick-action-title">{action.label}</p>
-              <p className="quick-action-desc">{action.description}</p>
-            </div>
-          </Link>
-        ))}
-      </div>
-    </section>
+    <nav className="host-tools" aria-label="Hosting tools">
+      {actions.map((action) => (
+        <Link key={action.to} to={action.to}>
+          <span>{action.icon}</span>
+          {action.label}
+          <IconChevronLeft className="host-forward" />
+        </Link>
+      ))}
+    </nav>
   );
 }

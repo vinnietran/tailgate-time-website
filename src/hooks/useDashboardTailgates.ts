@@ -1,3 +1,4 @@
+import { getEventStatus } from "../utils/tailgate";
 import { validTimeZone } from "../utils/eventTimeZone";
 import { useEffect, useState } from "react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
@@ -257,19 +258,8 @@ const SETTLED_PAYMENT_STATUSES = new Set([
 
 const DASHBOARD_TICKET_LOOKUPS = [
   { collectionName: "tickets", userField: "attendeeUserId", sourceKey: "tickets:attendeeUserId" },
-  { collectionName: "tickets", userField: "userId", sourceKey: "tickets:userId" },
-  { collectionName: "tickets", userField: "guestUserId", sourceKey: "tickets:guestUserId" },
-  { collectionName: "tickets", userField: "purchaserUserId", sourceKey: "tickets:purchaserUserId" },
-  {
-    collectionName: "tailgateTickets",
-    userField: "userId",
-    sourceKey: "tailgateTickets:userId"
-  },
-  {
-    collectionName: "tailgateTickets",
-    userField: "attendeeUserId",
-    sourceKey: "tailgateTickets:attendeeUserId"
-  }
+  { collectionName: "tailgateTickets", userField: "userId", sourceKey: "tailgateTickets:userId" },
+  { collectionName: "ticketPurchases", userField: "buyerUserId", sourceKey: "ticketPurchases:buyerUserId" }
 ] as const;
 
 function isTrueFlag(value: unknown) {
@@ -422,6 +412,8 @@ function normalizeTailgate(id: string, data: Record<string, unknown>): TailgateE
     hostUserId,
     name: firstString(data.name, data.eventName, data.title) ?? "Untitled Tailgate",
     visibilityType: deriveVisibilityType(data),
+    coverImageUrl: firstString(data.coverImageUrl, data.coverPhotoUrl, data.heroImageUrl,
+      data.bannerImageUrl, data.imageUrl, asRecord(data.cover)?.url, asRecord(data.media)?.coverImageUrl),
     timeZone: validTimeZone(data.timeZone),
     startDateTime: pickDate(data),
     endDateTime: pickEndDate(data),
@@ -661,7 +653,11 @@ export function useDashboardTailgates(userId?: string) {
           const ids = new Set<string>();
           snapshot.docs.forEach((snapshotDoc) => {
             const data = snapshotDoc.data() as Record<string, unknown>;
-            if (!isPaidTicketRecord(data)) return;
+            // Checkout drafts can already contain an amount. Only a confirmed
+            // purchase establishes a buyer relationship with the event.
+            if (lookup.collectionName === "ticketPurchases") {
+              if (normalizeToken(data.status) !== "confirmed") return;
+            } else if (!isPaidTicketRecord(data)) return;
             const tailgateId = resolveTicketTailgateId(data);
             if (tailgateId) ids.add(tailgateId);
           });
@@ -690,12 +686,12 @@ export function useDashboardTailgates(userId?: string) {
   const now = new Date();
   const upcomingTailgates = sortDashboardUpcoming(
     tailgates.filter(
-      (tailgate) => tailgate.startDateTime >= now && !isCancelledStatus(tailgate.status)
+      (tailgate) => ["upcoming", "live"].includes(getEventStatus(tailgate, now))
     )
   );
   const pastTailgates = sortDashboardPast(
     tailgates.filter(
-      (tailgate) => tailgate.startDateTime < now || isCancelledStatus(tailgate.status)
+      (tailgate) => ["past", "cancelled"].includes(getEventStatus(tailgate, now))
     )
   );
   const hostingCount = tailgates.filter((tailgate) => tailgate.relationship === "hosting").length;

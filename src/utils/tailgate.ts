@@ -26,7 +26,11 @@ export function getEventStatus(event: TailgateEvent, now = new Date()): Tailgate
     return "cancelled";
   }
 
-  if (status === "live") {
+  if (status === "past" || status === "completed" || (event.endDateTime && event.endDateTime <= now)) {
+    return "past";
+  }
+
+  if (status === "live" || (event.startDateTime <= now && event.endDateTime && event.endDateTime > now)) {
     return "live";
   }
 

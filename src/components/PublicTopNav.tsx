@@ -1,73 +1,29 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
-import { IconFacebook, IconInstagram } from "./Icons";
-import tailgateTimeLogo from "../../ttnobg.png";
+import AppearanceButton from "./AppearanceButton";
 
 export function PublicTopNav() {
   const { user } = useAuth();
-  const location = useLocation();
-  const pathname = location.pathname;
-  const currentMode = new URLSearchParams(location.search).get("mode");
-
   return (
-    <header className="public-nav-shell">
-      <div className="public-nav">
-        <Link to="/" className="public-brand">
-          <img src={tailgateTimeLogo} alt="TailgateTime" />
-          <strong>TailgateTime</strong>
+    <header className="game-nav">
+      <div className="game-nav-row">
+        <Link to="/" className="game-brand">
+          <img width="36" height="36" src="/images/pennant.svg" alt="" />
+          TailgateTime
         </Link>
-        <nav className="public-nav-links" aria-label="Public site">
-          <Link to="/" className={pathname === "/" ? "active" : ""}>
-            Home
-          </Link>
-          <Link to="/about" className={pathname.startsWith("/about") ? "active" : ""}>
-            About
-          </Link>
-          <Link to="/discover" className={pathname.startsWith("/discover") ? "active" : ""}>
-            Discover
-          </Link>
-          {["pricing", "features", "customers"].map(page => <Link key={page} to={`/${page}`}>{page[0].toUpperCase() + page.slice(1)}</Link>)}
-          <a href="/contact.html">Contact &amp; Support</a>
-          <a
-            href="https://www.instagram.com/tailgatetime25/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="public-nav-social-link"
-            aria-label="TailgateTime on Instagram"
-            title="Instagram"
-          >
-            <IconInstagram size={16} />
-          </a>
-          <a
-            href="https://www.facebook.com/profile.php?id=61577940414994"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="public-nav-social-link"
-            aria-label="TailgateTime on Facebook"
-            title="Facebook"
-          >
-            <IconFacebook size={16} />
-          </a>
+        <nav aria-label="Public site">
+          <NavLink to="/" end>Home</NavLink>
+          <NavLink to="/discover">Discover</NavLink>
+          <NavLink to="/features">Features</NavLink>
+          <NavLink to="/pricing">Pricing</NavLink>
+          <NavLink to="/about">About</NavLink>
         </nav>
-        <div className="public-auth-actions">
-          {user ? (
-            <Link to="/dashboard" className="public-auth-btn signup">
-              My Dashboard
-            </Link>
-          ) : (
+        <div className="game-actions">
+          <AppearanceButton />
+          {user ? <Link to="/dashboard" className="gd-link solid">My Dashboard</Link> : (
             <>
-              <Link
-                to="/login?mode=login"
-                className={`public-auth-btn login ${currentMode === "login" ? "active" : ""}`.trim()}
-              >
-                Login
-              </Link>
-              <Link
-                to="/login?mode=signup"
-                className={`public-auth-btn signup ${currentMode === "signup" ? "active" : ""}`.trim()}
-              >
-                Sign Up
-              </Link>
+              <Link to="/login?mode=login" className="gd-link">Log in</Link>
+              <Link to="/login?mode=signup" className="gd-link solid">Sign up</Link>
             </>
           )}
         </div>

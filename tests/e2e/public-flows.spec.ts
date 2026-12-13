@@ -10,7 +10,7 @@ test.describe("Public flows", () => {
 
     await expect(
       page.getByRole("heading", {
-        name: /the app for tailgate hosts and fans on game day/i
+        name: /game day starts here/i
       })
     ).toBeVisible();
 
@@ -22,46 +22,86 @@ test.describe("Public flows", () => {
     await expect(page.getByText("Thursday Night Pre-Game Social")).toBeVisible();
   });
 
-  test("discover page shows list and map mode controls", async ({ page }) => {
-    await page.goto("/#/discover");
+  test.describe("Discover for signed-out visitors", () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => sessionStorage.setItem("tt.mock.guest", "1"));
+    });
 
-    await expect(page.getByRole("heading", { name: "Discover" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "List" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Map" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /use my location/i })).toBeVisible();
+    test("discover page shows list, map and browsing controls", async ({ page }) => {
+      await page.goto("/#/discover");
+
+      await expect(page.getByRole("heading", { name: "Discover" })).toBeVisible();
+      const view = page.getByRole("group", { name: "View" });
+      await expect(view.getByRole("button", { name: "List", pressed: true })).toBeVisible();
+      await expect(view.getByRole("button", { name: "Map", pressed: false })).toBeVisible();
+      await expect(page.getByRole("button", { name: /use my location/i })).toBeVisible();
+      await expect(page.getByRole("searchbox", { name: /team, stadium, event or host/i })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
+      for (const name of ["Explore", "For you", "Saved"]) {
+        await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+      }
+    });
+
+    test("discover supports direct links to location-filtered results", async ({ page }) => {
+      await page.goto(
+        "/#/discover?lat=40.4468&lng=-79.9901&location=Pittsburgh%2C%20PA&utm_campaign=pittsburgh"
+      );
+
+      const location = page.getByRole("textbox", { name: "Search by ZIP, city, or address" });
+      const area = page.getByRole("button", { name: "Near Pittsburgh, PA" });
+      await expect(area).toBeVisible();
+      await area.click();
+      await expect(location).toBeFocused();
+      await expect(location).toHaveValue("Pittsburgh, PA");
+      await expect(page.getByRole("link", { name: "Sunday Tailgate vs. Chiefs" })).toBeVisible();
+      await expect(page).toHaveURL(/utm_campaign=pittsburgh/);
+      await page.getByRole("button", { name: "Clear location" }).click();
+      await expect(location).toHaveValue("");
+      await expect(page).toHaveURL(/\/discover\?utm_campaign=pittsburgh$/);
+    });
+
+    test("discover supports direct links to host-filtered results", async ({ page }) => {
+      await page.goto("/#/discover?host=Demo%20Host&utm_campaign=partner");
+
+      const host = page.getByRole("searchbox", { name: "Host name" });
+      await expect(host).toHaveValue("Demo Host");
+      await expect(page.getByRole("link", { name: "Sunday Tailgate vs. Chiefs" })).toBeVisible();
+      await expect(page).toHaveURL(/host=Demo(?:\+|%20)Host/);
+      await expect(page).toHaveURL(/utm_campaign=partner/);
+
+      await host.fill("Another Host");
+      await expect(page).toHaveURL(/host=Another(?:\+|%20)Host/);
+      await expect(page).toHaveURL(/utm_campaign=partner/);
+      await expect(page.getByText("No tailgates match these filters")).toBeVisible();
+      await page.getByRole("button", { name: "Clear filters" }).click();
+      await expect(page).toHaveURL(/\/discover\?utm_campaign=partner$/);
+      await expect(page.getByRole("link", { name: "Sunday Tailgate vs. Chiefs" })).toBeVisible();
+    });
+
+    test("discover ignores invalid location coordinates", async ({ page }) => {
+      await page.goto("/#/discover?lat=200&lng=-79.9901&location=Invalid");
+
+      await expect(page.getByRole("button", { name: "Set a location" })).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Search by ZIP, city, or address" })).toHaveValue("");
+      await expect(page.getByRole("button", { name: "Clear location" })).toHaveCount(0);
+    });
   });
 
-  test("discover supports direct links to location-filtered results", async ({ page }) => {
-    await page.goto(
-      "/#/discover?lat=40.4468&lng=-79.9901&location=Pittsburgh%2C%20PA&utm_campaign=pittsburgh"
-    );
-
-    await expect(page.getByText("Near Pittsburgh, PA")).toBeVisible();
-    await expect(page.getByPlaceholder("Search by ZIP, city, or address")).toHaveValue(
-      "Pittsburgh, PA"
-    );
-    await expect(page.getByText("Sunday Tailgate vs. Chiefs")).toBeVisible();
-    await expect(page).toHaveURL(/utm_campaign=pittsburgh/);
-  });
-
-  test("discover supports direct links to host-filtered results", async ({ page }) => {
-    await page.goto("/#/discover?host=Demo%20Host&utm_campaign=partner");
-
-    await expect(page.getByPlaceholder("Search host name")).toHaveValue("Demo Host");
-    await expect(page.getByText("Sunday Tailgate vs. Chiefs")).toBeVisible();
-    await expect(page).toHaveURL(/host=Demo(?:\+|%20)Host/);
-    await expect(page).toHaveURL(/utm_campaign=partner/);
-
-    await page.getByPlaceholder("Search host name").fill("Another Host");
-    await expect(page).toHaveURL(/host=Another(?:\+|%20)Host/);
-    await expect(page).toHaveURL(/utm_campaign=partner/);
-  });
-
-  test("discover ignores invalid location coordinates", async ({ page }) => {
-    await page.goto("/#/discover?lat=200&lng=-79.9901&location=Invalid");
-
-    await expect(page.getByText("Set a location")).toBeVisible();
-    await expect(page.getByPlaceholder("Search by ZIP, city, or address")).toHaveValue("");
+  test("local RSVP links default to QA and respect an explicit environment", async ({ page }) => {
+    const requests: string[] = [];
+    await page.route("**/functions/**", async (route) => {
+      requests.push(new URL(route.request().url()).pathname);
+      await route.fulfill({ json: { eventName: "Sample invite", visibilityType: "private" } });
+    });
+    for (const flag of ["", "&env=qa", "&env=prod"]) {
+      await page.goto(`/rsvp.html?eventId=sample${flag}`);
+      await expect(page.getByRole("heading", { name: "Sample invite" })).toBeVisible();
+    }
+    expect(requests).toEqual([
+      "/functions/lot-legends/getEventDetails",
+      "/functions/lot-legends/getEventDetails",
+      "/functions/tailgatetime-prod/getEventDetails"
+    ]);
   });
 
   test("invite RSVP hides and ignores plus-guest count when host did not allow guests", async ({

@@ -472,7 +472,7 @@ export default function TailgateCheckin() {
   return (
     <AppShell header={<div className="simple-header"><h1>Check-in Guests</h1></div>}>
       {loading ? (
-        <section className="tailgate-checkin-stack">
+        <section className="season-event tailgate-checkin-stack">
           <div className="tailgate-card skeleton" />
           <div className="tailgate-card skeleton" />
         </section>
@@ -483,12 +483,12 @@ export default function TailgateCheckin() {
           <p>Tailgate {id} was not found.</p>
         </section>
       ) : (
-        <section className="tailgate-checkin-stack">
+        <section className="season-event tailgate-checkin-stack">
           <article className="tailgate-checkin-card">
             <div className="tailgate-checkin-header">
               <div>
                 <h2>Check-in by code</h2>
-                <p className="section-subtitle">Enter ticket codes from your host list.</p>
+                <p className="section-subtitle">Enter the code on a guest’s ticket.</p>
               </div>
               <button type="button" className="secondary-button" onClick={() => navigate(-1)}>
                 Done
@@ -533,6 +533,7 @@ export default function TailgateCheckin() {
                         }
                       }}
                       autoCapitalize="characters"
+                      spellCheck={false}
                       autoComplete="off"
                     />
                   </div>
@@ -554,6 +555,7 @@ export default function TailgateCheckin() {
 
                 {checkinMessage ? (
                   <p
+                    role={checkinMessage.tone === "error" ? "alert" : "status"}
                     className={`tailgate-checkin-feedback ${
                       checkinMessage.tone === "success"
                         ? "tailgate-checkin-feedback-success"
@@ -598,14 +600,15 @@ export default function TailgateCheckin() {
               ) : checkedInTickets.length === 0 ? (
                 <p className="meta-muted">No checked-in tickets yet.</p>
               ) : (
-                <div className="tailgate-checkin-table">
-                  <div className="tailgate-checkin-table-row tailgate-checkin-table-head">
-                    <span>Code</span>
-                    <span>Checked In</span>
-                    <span>Remaining</span>
+                <div className="tailgate-checkin-table" role="table" aria-label="Checked-in tickets">
+                  <div className="tailgate-checkin-table-row tailgate-checkin-table-head" role="row">
+                    <span role="columnheader">Code</span>
+                    <span role="columnheader">Checked in</span>
+                    <span role="columnheader">Remaining</span>
                   </div>
                   {checkedInTickets.map((ticket) => (
                     <div
+                      role="row"
                       key={ticket.ticketId}
                       className={`tailgate-checkin-table-row${
                         highlightedTicketCode &&
@@ -614,11 +617,11 @@ export default function TailgateCheckin() {
                           : ""
                       }`}
                     >
-                      <span>{ticket.ticketCode}</span>
-                      <span>
+                      <span role="rowheader">{ticket.ticketCode}</span>
+                      <span role="cell">
                         {ticket.checkedInCount}/{ticket.quantity}
                       </span>
-                      <span>{ticket.remaining}</span>
+                      <span role="cell">{ticket.remaining}</span>
                     </div>
                   ))}
                 </div>

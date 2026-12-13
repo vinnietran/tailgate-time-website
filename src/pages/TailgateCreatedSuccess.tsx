@@ -11,7 +11,6 @@ import {
   isPromotionEligible,
   type PromotionEvent
 } from "../features/promotion/promotion";
-import tailgateTimeLogo from "../../ttnobg.png";
 
 type SuccessRouteState = { event?: PromotionEvent } | null;
 
@@ -82,7 +81,7 @@ export default function TailgateCreatedSuccess() {
                 <div className="creation-success-cover-fallback">
                   <img
                     className="creation-success-logo"
-                    src={tailgateTimeLogo}
+                    src="/images/pennant.svg"
                     alt="TailgateTime logo"
                   />
                 </div>

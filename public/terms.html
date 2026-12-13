@@ -2,15 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <script src="/appearance.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Terms and Refund Policy | TailgateTime</title>
-  <link rel="icon" type="image/png" href="ttnobg.png" />
-  <link rel="icon" sizes="32x32" href="ttnobg.png" />
-  <link rel="icon" sizes="16x16" href="ttnobg.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static-page-shell.css" />
+  <link rel="icon" type="image/svg+xml" href="/images/pennant.svg" />
   <style>
     :root {
       --bg: #f7f9ff;
@@ -44,62 +39,6 @@
       max-width: 1160px;
       margin: 0 auto;
       padding: 18px 20px 48px;
-    }
-
-    .top-nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 18px;
-      padding: 14px 18px;
-      background: rgba(255, 255, 255, 0.82);
-      border: 1px solid rgba(204, 215, 235, 0.9);
-      border-radius: var(--radius-lg);
-      backdrop-filter: blur(6px);
-      box-shadow: 0 10px 24px rgba(29, 47, 77, 0.08);
-    }
-
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      text-decoration: none;
-      font-weight: 800;
-      letter-spacing: 0.01em;
-      color: var(--navy-strong);
-    }
-
-    .brand img {
-      width: 34px;
-      height: 34px;
-      object-fit: contain;
-    }
-
-    .top-links {
-      display: inline-flex;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-    }
-
-    .top-links a {
-      text-decoration: none;
-      color: var(--muted);
-      font-weight: 600;
-      font-size: 0.95rem;
-      padding: 6px 10px;
-      border-radius: 999px;
-      transition: color 0.2s ease, background 0.2s ease;
-    }
-
-    .top-links a:hover {
-      background: var(--bg-soft);
-      color: var(--navy-strong);
-    }
-
-    .top-links a.active {
-      background: rgba(247, 207, 99, 0.25);
-      color: var(--navy-strong);
     }
 
     .legal-shell {
@@ -169,54 +108,27 @@
       .legal-card { padding: 18px; }
     }
   </style>
+  <link rel="stylesheet" href="/static-page-shell.css" />
 <meta name="description" content="Read TailgateTime terms, ticket refund rules, host responsibilities, and payout timing before hosting or attending an event." /><link rel="canonical" href="https://tailgate-time.com/terms" /><meta property="og:title" content="Terms and Refund Policy | TailgateTime" /><meta property="og:description" content="Read TailgateTime terms, ticket refund rules, host responsibilities, and payout timing before hosting or attending an event." /><meta property="og:url" content="https://tailgate-time.com/terms" /><meta property="og:image" content="https://tailgate-time.com/images/bt2.jpg" /><meta property="og:type" content="website" /><meta name="twitter:card" content="summary_large_image" />
 </head>
 <body class="static-page">
-  <div class="page-shell">
-    <header class="public-nav-shell">
-      <div class="public-nav">
-        <a href="/" class="public-brand">
-          <img src="/ttnobg.png" alt="TailgateTime logo" />
-          <strong>TailgateTime</strong>
-        </a>
-        <nav class="public-nav-links" aria-label="Public site">
-          <a href="/">Home</a>
-          <a href="/about">About</a>
-          <a href="/#/discover">Discover</a>
-          <a href="/contact.html">Contact &amp; Support</a>
-          <a
-            href="https://www.instagram.com/tailgatetime25/"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="public-nav-social-link"
-            aria-label="TailgateTime on Instagram"
-            title="Instagram"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="3" width="18" height="18" rx="5"></rect>
-              <circle cx="12" cy="12" r="4"></circle>
-              <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"></circle>
-            </svg>
-          </a>
-          <a
-            href="https://www.facebook.com/profile.php?id=61577940414994"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="public-nav-social-link"
-            aria-label="TailgateTime on Facebook"
-            title="Facebook"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M14.5 8H17V4.7h-2.6c-3 0-4.6 1.8-4.6 4.8V12H7v3.2h2.8V20h3.4v-4.8h2.9L16.7 12h-3.5V9.9c0-1.2.5-1.9 1.8-1.9z"></path>
-            </svg>
-          </a>
-        </nav>
-        <div class="public-auth-actions">
-          <a href="/#/login?mode=login" class="public-auth-btn login">Login</a>
-          <a href="/#/login?mode=signup" class="public-auth-btn signup">Sign Up</a>
-        </div>
+  <header class="public-nav-shell">
+    <div class="public-nav">
+      <a href="/" class="public-brand">
+        <img src="/images/pennant.svg" alt="" />
+        <strong>TailgateTime</strong>
+      </a>
+      <nav class="public-nav-links" aria-label="Public site">
+        <a href="/">Home</a><a href="/discover">Discover</a><a href="/features">Features</a>
+        <a href="/pricing">Pricing</a><a href="/about">About</a>
+      </nav>
+      <div class="public-auth-actions">
+        <a href="/login?mode=login" class="public-auth-btn login">Log in</a>
+        <a href="/login?mode=signup" class="public-auth-btn signup">Sign up</a>
       </div>
-    </header>
+    </div>
+  </header>
+  <div class="page-shell">
 
     <main class="legal-shell">
       <article class="legal-card">
@@ -474,10 +386,12 @@
       <div class="site-footer-links">
         <a href="/">Home</a>
         <a href="/about">About</a>
-        <a href="/#/discover">Discover</a>
+        <a href="/discover">Discover</a>
         <a href="/contact.html">Contact &amp; Support</a>
         <a href="/privacy-policy.html">Privacy</a>
         <a href="/terms.html">Terms</a>
+        <a href="https://www.instagram.com/tailgatetime25/" target="_blank" rel="noopener noreferrer">Instagram</a>
+        <a href="https://www.facebook.com/profile.php?id=61577940414994" target="_blank" rel="noopener noreferrer">Facebook</a>
       </div>
       <p class="site-footer-legal">&copy; 2026 TailgateTime. All rights reserved.</p>
     </footer>

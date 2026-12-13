@@ -19,8 +19,9 @@ import { useDialog } from "../hooks/useDialog";
 import { db, storage } from "../lib/firebase";
 import { formatDateTimeRange } from "../utils/format";
 
-const placeholderAvatar =
-  "https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp&f=y";
+const placeholderAvatar = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#D5F3EA"/><circle cx="20" cy="14" r="6" fill="#00665A"/><path d="M8 33c0-14 24-14 24 0" fill="#00665A"/></svg>'
+)}`;
 
 type EventFeedPost = {
   id: string;
@@ -280,9 +281,10 @@ export default function EventFeed() {
   }, [composerImages]);
 
   useEffect(() => {
+    const createdBlobImageUrls = createdBlobImageUrlsRef.current;
     return () => {
       activeComposerPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
-      createdBlobImageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      createdBlobImageUrls.forEach((url) => URL.revokeObjectURL(url));
     };
   }, []);
 
@@ -334,6 +336,12 @@ export default function EventFeed() {
       }
     );
 
+    if (!user?.uid) {
+      setPosts([]);
+      setFeedLoading(false);
+      return eventUnsubscribe;
+    }
+
     const postsQuery = query(
       collection(db, "eventPosts", id, "posts"),
       orderBy("timestamp", "desc")
@@ -358,7 +366,7 @@ export default function EventFeed() {
       eventUnsubscribe();
       postsUnsubscribe();
     };
-  }, [id]);
+  }, [id, user?.uid]);
 
   useEffect(() => {
     if (!db || missingDisplayNameUserIds.length === 0) return;
@@ -871,13 +879,13 @@ export default function EventFeed() {
 
   return (
     <AppShell header={<div className="simple-header"><h1>Event Feed</h1></div>}>
-      <section className="event-feed-page">
+      <section className="season-event event-feed-page">
         <article className="tailgate-details-card event-feed-intro-card">
           <div className="section-header">
             <div>
               <h2>{eventName}</h2>
               <p className="section-subtitle">
-                Share live updates, photos, and game-day wins together.
+                Share updates and photos with your group.
               </p>
             </div>
             <button
@@ -899,12 +907,13 @@ export default function EventFeed() {
               <div className="event-feed-composer-row">
                 <img
                   src={composerAvatar}
-                  alt="Your profile"
+                  alt=""
                   className="event-feed-composer-avatar"
                 />
                 <textarea
                   className="text-input event-feed-composer-input"
-                  placeholder="Share an update..."
+                  aria-label="Share an update"
+                  placeholder="Share an update…"
                   value={composerText}
                   onChange={(event) => {
                     setComposerText(event.target.value);
@@ -961,13 +970,13 @@ export default function EventFeed() {
                 onChange={handleFileSelection}
               />
               {composerError ? (
-                <p className="tailgate-details-ticket-error">{composerError}</p>
+                <p role="alert" className="tailgate-details-ticket-error">{composerError}</p>
               ) : null}
             </>
           ) : (
             <div className="event-feed-signin-note">
               <p className="meta-muted">
-                Sign in to post updates and photos to this event feed.
+                Sign in to read and post updates and photos.
               </p>
               <button
                 type="button"
@@ -982,10 +991,10 @@ export default function EventFeed() {
           )}
         </article>
 
-        {feedError ? <p className="error-banner">{feedError}</p> : null}
+        {user && feedError ? <p className="error-banner">{feedError}</p> : null}
 
         <section className="event-feed-post-list">
-          {feedLoading ? (
+          {!user ? null : feedLoading ? (
             <article className="tailgate-details-card">
               <p className="meta-muted">Loading feed...</p>
             </article>
@@ -1008,7 +1017,7 @@ export default function EventFeed() {
                   <div className="event-feed-post-header">
                     <img
                       src={avatarUrl}
-                      alt={`${authorName} avatar`}
+                      alt=""
                       className="event-feed-post-avatar"
                     />
                     <div className="event-feed-post-meta">
@@ -1149,7 +1158,7 @@ export default function EventFeed() {
       </section>
 
       {galleryState.isOpen && galleryState.imageUrls.length > 0 ? (
-        <div className="event-feed-gallery-overlay" role="dialog" aria-modal="true">
+        <div className="event-feed-gallery-overlay" role="dialog" aria-modal="true" aria-label="Event photos">
           <button
             type="button"
             className="event-feed-gallery-backdrop"

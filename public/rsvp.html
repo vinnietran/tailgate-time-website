@@ -4,620 +4,161 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TailgateTime RSVP</title>
-    <link rel="icon" type="image/png" href="ttnobg.png" />
-    <link rel="icon" sizes="32x32" href="ttnobg.png" />
-    <link rel="icon" sizes="16x16" href="ttnobg.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="/static-page-shell.css" />
-    <style>
-      :root {
-        --bg: #f7f9ff;
-        --bg-soft: #eef3ff;
-        --text: #1d2f4d;
-        --muted: #5f7194;
-        --navy: #22395a;
-        --navy-strong: #1a2c47;
-        --gold: #f7cf63;
-        --gold-strong: #f5c54a;
-        --line: #ccd7eb;
-        --card: #ffffff;
-        --success: #1b8a67;
-        --danger: #c04e42;
-        --shadow: 0 16px 36px rgba(28, 49, 81, 0.12);
-        --radius-xl: 24px;
-        --radius-lg: 18px;
-        --radius-md: 12px;
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-
+    <link rel="icon" type="image/svg+xml" href="/images/pennant.svg" />
+    <meta name="referrer" content="no-referrer" />
+    <script src="/appearance.js"></script>
+      <style>
+      * { box-sizing: border-box; }
       body {
         margin: 0;
-        min-height: 100vh;
-        font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        color: var(--text);
-        background:
-          radial-gradient(circle at 15% 0%, rgba(247, 207, 99, 0.25), transparent 46%),
-          radial-gradient(circle at 100% 8%, rgba(122, 165, 228, 0.2), transparent 42%),
-          var(--bg);
+        background: var(--gd-screen);
+        color: var(--gd-ink);
+        font: 1rem/1.45 var(--gd-font);
+        overflow-wrap: anywhere;
       }
-
-      .page-shell {
-        max-width: 980px;
-        margin: 0 auto;
-        padding: 18px 20px 40px;
-      }
-
-      .top-nav {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 18px;
-        padding: 14px 18px;
-        background: rgba(255, 255, 255, 0.82);
-        border: 1px solid rgba(204, 215, 235, 0.9);
-        border-radius: var(--radius-lg);
-        backdrop-filter: blur(6px);
-        box-shadow: 0 10px 24px rgba(29, 47, 77, 0.08);
-      }
-
-      .brand {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        text-decoration: none;
-        font-weight: 800;
-        letter-spacing: 0.01em;
-        color: var(--navy-strong);
-      }
-
-      .brand img {
-        width: 34px;
-        height: 34px;
-        object-fit: contain;
-      }
-
-      .top-links {
-        display: inline-flex;
-        align-items: center;
-        gap: 14px;
-        flex-wrap: wrap;
-      }
-
-      .top-links a {
-        text-decoration: none;
-        color: var(--muted);
-        font-weight: 600;
-        font-size: 0.95rem;
-        padding: 6px 10px;
-        border-radius: 999px;
-        transition: color 0.2s ease, background 0.2s ease;
-      }
-
-      .top-links a:hover {
-        background: var(--bg-soft);
-        color: var(--navy-strong);
-      }
-
-      .rsvp-shell {
-        margin: 28px auto 0;
-        max-width: 780px;
-      }
-
+      .page-shell { max-width: 1180px; margin: auto; padding: 16px clamp(14px, 3vw, 32px) 38px; }
+      .rsvp-shell { max-width: 1000px; margin: clamp(20px, 4vw, 48px) auto 0; }
       .rsvp-card {
-        position: relative;
-        overflow: hidden;
-        background: var(--card);
-        border: 1px solid rgba(204, 215, 235, 0.85);
-        border-radius: var(--radius-xl);
-        box-shadow: var(--shadow);
-        padding: 24px;
-      }
-
-      .rsvp-card::before {
-        content: "";
-        position: absolute;
-        top: -30px;
-        right: -30px;
-        width: 160px;
-        height: 160px;
-        background: radial-gradient(circle, rgba(247, 207, 99, 0.22), transparent 72%);
-        pointer-events: none;
-      }
-
-      .invite-head {
-        position: relative;
-        z-index: 1;
+        --pad: clamp(18px, 2.4vw, 28px);
         display: grid;
-        gap: 8px;
+        align-items: start;
+        gap: 20px;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
       }
-
-      .invite-kicker {
-        margin: 0;
-        color: var(--muted);
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        font-size: 0.76rem;
+      .invite-overview, .invite-reply {
+        background: var(--gd-surface);
+        border-radius: 22px;
+        box-shadow: var(--gd-shadow);
+        padding: var(--pad);
+        min-width: 0;
       }
-
-      .invite-head h1 {
-        margin: 0;
-        color: var(--navy-strong);
-        font-size: clamp(1.7rem, 3.2vw, 2.3rem);
-        letter-spacing: -0.02em;
-      }
-
-      .invite-subtitle {
-        margin: 0;
-        color: #395172;
-        font-size: 0.98rem;
-      }
-
-      .event-panel {
-        margin-top: 18px;
-        padding: 16px;
-        border-radius: var(--radius-lg);
-        border: 1px solid rgba(204, 215, 235, 0.9);
-        background:
-          linear-gradient(145deg, rgba(248, 252, 255, 1), rgba(241, 247, 255, 0.9));
-      }
-
-      .guest-line {
-        margin: 0 0 8px;
-        color: #2a4062;
-        font-weight: 700;
-      }
-
-      .event-name {
-        margin: 0;
-        color: var(--navy-strong);
-        font-size: 1.3rem;
-        letter-spacing: -0.01em;
-      }
-
-      .event-meta-list {
-        margin: 12px 0 0;
-        padding: 0;
-        list-style: none;
-        display: grid;
-        gap: 8px;
-      }
-
-      .event-meta-list li {
-        color: #2d4468;
-        font-size: 0.95rem;
-      }
-
-      .event-meta-list strong {
-        color: #1c2f4d;
-      }
-
-      .rsvp-actions {
-        margin-top: 20px;
-        display: grid;
-        gap: 10px;
-      }
-
-      .rsvp-toggle-row {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-      }
-
-      button {
-        border: 0;
-        border-radius: 999px;
-        padding: 12px 16px;
+      .invite-overview { overflow: hidden; padding: 0 0 var(--pad); }
+      .invite-overview > img { display: block; width: 100%; aspect-ratio: 2; object-fit: cover; }
+      .invite-head { margin: var(--pad) var(--pad) 0; }
+      .rsvp-card :is(p, h1, h2, h3, ul) { margin: 0; }
+      .rsvp-card :is(h1, h2, h3) { color: var(--gd-ink); letter-spacing: -.035em; line-height: 1.15; }
+      .rsvp-card h1 { font-size: clamp(1.9rem, 4vw, 2.35rem); }
+      .rsvp-card h2 { font-size: 1.45rem; }
+      .rsvp-card h3 { font-size: 1.15rem; }
+      .rsvp-card :is(.invite-subtitle, .plus-help, .event-meta-list, .thank-you p) { color: var(--gd-muted); margin-top: .5rem; }
+      .event-panel:not(:empty) { padding: 1rem 0 0; border-top: 1px solid var(--gd-line); margin: 1.15rem var(--pad) 0; }
+      .rsvp-card .guest-line { color: var(--gd-teal); font-weight: 650; margin-bottom: .35rem; }
+      .rsvp-card .event-meta-list { list-style: none; padding: 0; display: grid; gap: .5rem; }
+      .event-meta-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .65rem; }
+      .event-meta-list svg { width: 1.18rem; height: 1.18rem; margin-top: .15rem; }
+      .rsvp-actions { gap: 1rem; }
+      .rsvp-card button, .rsvp-card input {
         font: inherit;
-        font-weight: 800;
-        cursor: pointer;
-        transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
-      }
-
-      .button-yes {
-        color: #24334f;
-        background: linear-gradient(140deg, #ffd86f, var(--gold-strong));
-        box-shadow: 0 10px 18px rgba(241, 195, 63, 0.3);
-      }
-
-      .button-no {
-        color: #2b4264;
-        background: #e9effa;
-        border: 1px solid rgba(61, 88, 126, 0.2);
-      }
-
-      .button-yes.is-active {
-        box-shadow: 0 0 0 2px rgba(241, 195, 63, 0.35), 0 10px 18px rgba(241, 195, 63, 0.3);
-      }
-
-      .button-no.is-active {
-        color: #7f271f;
-        background: #fdecea;
-        border-color: rgba(192, 78, 66, 0.45);
-        box-shadow: 0 0 0 2px rgba(192, 78, 66, 0.15);
-      }
-
-      .button-save {
-        margin-top: 2px;
-      }
-
-      .rsvp-toggle-row button {
-        display: grid;
-        gap: 6px;
-        border: 2px solid #bac6d6;
+        color: inherit;
+        border: none;
+        padding: .75rem 1rem;
         border-radius: 14px;
-        background: #fff;
-        color: #2b4264;
-        box-shadow: none;
+        min-height: 46px;
+        min-width: 0;
+        max-width: 100%;
       }
-
-      .rsvp-toggle-row button small { font-size: 0.8rem; }
-      .rsvp-toggle-row button.is-active {
-        border-color: #244f80;
-        background: #e0edff;
-        color: #18395f;
-        box-shadow: 0 0 0 2px #244f8033;
+      .rsvp-card button {
+        font-weight: 680;
+        cursor: pointer;
+        background: var(--gd-raised);
+        color: var(--gd-teal);
+        line-height: 1.25;
       }
-      .rsvp-toggle-row button:focus-visible { outline: 3px solid #244f80; outline-offset: 3px; }
-      .rsvp-selection-summary { margin: 4px 0; color: #2b4264; }
-
-      .plus-note {
-        margin-top: 16px;
-        padding: 12px 14px;
-        border-radius: var(--radius-md);
-        background: #f3f7ff;
-        border: 1px solid rgba(204, 215, 235, 0.92);
-        color: #446188;
-        font-weight: 600;
-        display: none;
-      }
-
-      .plus-section {
-        margin-top: 4px;
-        padding: 14px;
-        border-radius: var(--radius-lg);
-        border: 1px solid rgba(204, 215, 235, 0.9);
-        background: #f8fbff;
-        display: none;
-      }
-
-      .plus-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-      }
-
-      .plus-head h3 {
-        margin: 0;
-        font-size: 1rem;
-        color: #203554;
-      }
-
-      .plus-limit {
-        color: #5a7398;
-        font-size: 0.83rem;
-        font-weight: 700;
-      }
-
-      .plus-help {
-        margin: 8px 0 0;
-        color: #466186;
-        font-size: 0.88rem;
-        line-height: 1.35;
-      }
-
-      .plus-label {
-        display: block;
-        margin-top: 12px;
-        color: #314d74;
-        font-size: 0.82rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-      }
-
-      .plus-input {
-        margin-top: 7px;
-        width: 100%;
-        border-radius: 10px;
-        border: 1px solid rgba(149, 171, 204, 0.55);
-        background: #ffffff;
-        padding: 10px 12px;
-        font: inherit;
-        color: #203554;
-      }
-
-      .plus-input:focus {
-        outline: 2px solid rgba(92, 130, 186, 0.28);
-        border-color: #5b7ca9;
-      }
-
-      .plus-list {
-        margin-top: 10px;
+      .rsvp-card button:disabled { cursor: not-allowed; opacity: .65; }
+      .rsvp-card button:hover:not(:disabled) { filter: brightness(.94); }
+      .rsvp-card .button-save { color: var(--gd-on-gold); background: var(--gd-gold); min-height: 52px; }
+      .rsvp-card .rsvp-toggle-row {
         display: grid;
-        gap: 10px;
+        grid-template-columns: repeat(auto-fit,minmax(min(100%, 8rem),1fr));
+        background: var(--gd-screen);
+        padding: 5px;
+        border-radius: 19px;
+        gap: 4px;
       }
-
-      .plus-guest-card {
-        border-radius: 12px;
-        border: 1px solid rgba(171, 191, 219, 0.55);
-        background: #ffffff;
-        padding: 10px;
-      }
-
-      .plus-guest-head {
-        margin-bottom: 8px;
+      .rsvp-toggle-row button { display: grid; gap: 4px; background: none; color: var(--gd-muted); padding: .85rem .4rem; }
+      .rsvp-toggle-row button.is-active { background: var(--gd-teal); color: var(--gd-on-teal); }
+      .rsvp-toggle-row small { font-weight: 500; }
+      .rsvp-selection-summary, .plus-note, .plus-help, .invite-footer { font-size: .93rem; color: var(--gd-muted); }
+      .plus-note, .plus-section, .feedback, .thank-you { display: none; }
+      .plus-note, .feedback { background: var(--gd-screen); padding: .9rem; border-radius: 14px; }
+      .plus-section { padding-top: 1rem; border-top: 1px solid var(--gd-line); }
+      .plus-head, .plus-guest-head, .store-row, .loading-row {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-      }
-
-      .plus-guest-head strong {
-        color: #243c5f;
-        font-size: 0.9rem;
-      }
-
-      .guest-remove {
-        border-radius: 999px;
-        padding: 5px 10px;
-        background: #fdecea;
-        color: #9a3c32;
-        border: 1px solid rgba(192, 78, 66, 0.28);
-        font-size: 0.8rem;
-        font-weight: 700;
-      }
-
-      .guest-add {
-        margin-top: 10px;
-        border-radius: 10px;
-        width: 100%;
-      }
-
-      button:hover:not(:disabled) {
-        transform: translateY(-1px);
-      }
-
-      button:disabled {
-        opacity: 0.65;
-        cursor: not-allowed;
-        transform: none;
-      }
-
-      .spinner {
-        width: 36px;
-        height: 36px;
-        border: 3px solid rgba(29, 47, 77, 0.14);
-        border-top-color: var(--gold-strong);
-        border-radius: 50%;
-        animation: spin 0.8s linear infinite;
-      }
-
-      .loading-row {
-        margin-top: 18px;
-        display: none;
-        align-items: center;
-        gap: 10px;
-        color: var(--muted);
-        font-weight: 600;
-      }
-
-      .feedback {
-        margin-top: 16px;
-        padding: 12px 14px;
-        border-radius: var(--radius-md);
-        font-size: 0.93rem;
-        font-weight: 600;
-        display: none;
-      }
-
-      .feedback-error {
-        background: rgba(192, 78, 66, 0.1);
-        border: 1px solid rgba(192, 78, 66, 0.25);
-        color: #9a3b30;
-      }
-
-      .thank-you {
-        margin-top: 18px;
-        padding: 16px;
-        border-radius: var(--radius-lg);
-        background: #f3f8ff;
-        border: 1px solid rgba(204, 215, 235, 0.9);
-        display: none;
-      }
-
-      .thank-you h2 {
-        margin: 0;
-        color: var(--navy-strong);
-        font-size: 1.2rem;
-      }
-
-      .thank-you p {
-        margin: 8px 0 0;
-        color: #40597e;
-      }
-
-      .response-summary {
-        margin-top: 14px;
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-      }
-
-      .response-item {
-        padding: 12px;
-        border-radius: 12px;
-        background: rgba(255, 255, 255, 0.7);
-        border: 1px solid rgba(204, 215, 235, 0.9);
-      }
-
-      .response-label {
-        display: block;
-        margin-bottom: 6px;
-        color: #5a7398;
-        font-size: 0.78rem;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-      }
-
-      .response-value {
-        color: var(--navy-strong);
-        font-size: 1rem;
-        font-weight: 800;
-      }
-
-      .thank-you-cta {
-        margin-top: 16px;
-        padding-top: 16px;
-        border-top: 1px solid rgba(204, 215, 235, 0.85);
-      }
-
-      .thank-you-cta h3 {
-        margin: 0;
-        color: var(--navy-strong);
-        font-size: 1rem;
-      }
-
-      .thank-you-cta p {
-        margin-top: 6px;
-      }
-
-      .store-row {
-        margin-top: 12px;
-        display: flex;
         flex-wrap: wrap;
-        gap: 10px;
+        justify-content: space-between;
+        gap: .65rem;
       }
-
-      .store-row a {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 10px;
-        background: rgba(23, 40, 68, 0.06);
-        border: 1px solid rgba(23, 40, 68, 0.12);
-        padding: 4px 8px;
+      .plus-limit { font-weight: 600; color: var(--gd-teal); }
+      .plus-label { display: block; margin: 1rem 0 .45rem; font-weight: 620; }
+      .rsvp-card .plus-input {
+        width: 100%;
+        background: var(--gd-screen);
+        border: 1px solid var(--gd-line);
+        font-size: 1rem;
       }
-
-      .store-row img {
-        display: block;
-        height: 40px;
+      .rsvp-card .plus-input::placeholder { color: var(--gd-muted); }
+      .plus-list, .plus-guest-card { display: grid; gap: .75rem; }
+      .plus-guest-card { padding: .5rem 0 1rem; border-bottom: 1px solid var(--gd-line); }
+      .rsvp-card .guest-remove { color: var(--gd-danger); background: none; padding-inline: 0; }
+      .rsvp-card .guest-add { width: 100%; background: var(--gd-selected); margin-top: 1rem; }
+      .loading-row { justify-content: center; color: var(--gd-muted); }
+      .spinner {
+        border: 3px solid var(--gd-raised);
+        border-top-color: var(--gd-teal);
+        width: 1.3rem;
+        height: 1.3rem;
+        border-radius: 50%;
       }
-
-      .invite-footer {
-        margin-top: 20px;
-        text-align: center;
-        color: #6a7c9f;
-        font-size: 0.9rem;
-      }
-
-      .invite-footer a {
-        color: var(--navy);
-        text-decoration: none;
-        font-weight: 700;
-      }
-
-      .invite-footer a:hover {
-        text-decoration: underline;
-        text-underline-offset: 3px;
-      }
-
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-
-      @media (max-width: 720px) {
-        .page-shell {
-          padding: 14px 14px 30px;
-        }
-
-        .top-nav {
-          flex-direction: column;
-          align-items: flex-start;
-        }
-
-        .rsvp-card {
-          padding: 18px;
-          border-radius: 18px;
-        }
-
-        .response-summary {
-          grid-template-columns: 1fr;
-        }
-      }
+      @media (prefers-reduced-motion: no-preference) { .spinner { animation: turn 1s linear infinite; } }
+      @keyframes turn { to { transform: rotate(360deg); } }
+      .feedback { color: var(--gd-danger); }
+      .response-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 8px; margin-block: 1.3rem; }
+      .response-item { display: grid; gap: .2rem; background: var(--gd-selected); padding: .8rem; border-radius: 14px; }
+      .response-label { color: var(--gd-muted); font-size: .88rem; }
+      .response-value { font-weight: 670; color: var(--gd-teal); }
+      .store-row { justify-content: flex-start; margin-top: 1rem; }
+      .store-row img { display: block; height: 44px; max-width: 100%; }
+      .rsvp-card .invite-footer { text-align: center; margin-top: 1rem; }
+      .invite-footer a { color: var(--gd-teal); display: inline-flex; align-items: center; min-height: 44px; }
+      :focus-visible { outline: 3px solid var(--gd-info); outline-offset: 3px; }
     </style>
+  <link rel="stylesheet" href="/static-page-shell.css" />
   </head>
   <body class="static-page">
-    <div class="page-shell">
-      <header class="public-nav-shell">
-        <div class="public-nav">
-          <a href="/" class="public-brand">
-            <img src="/ttnobg.png" alt="TailgateTime logo" />
-            <strong>TailgateTime</strong>
-          </a>
-          <nav class="public-nav-links" aria-label="Public site">
-            <a href="/">Home</a>
-            <a href="/about">About</a>
-            <a href="/#/discover">Discover</a>
-            <a href="/contact.html">Contact &amp; Support</a>
-            <a
-              href="https://www.instagram.com/tailgatetime25/"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="public-nav-social-link"
-              aria-label="TailgateTime on Instagram"
-              title="Instagram"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="5"></rect>
-                <circle cx="12" cy="12" r="4"></circle>
-                <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"></circle>
-              </svg>
-            </a>
-            <a
-              href="https://www.facebook.com/profile.php?id=61577940414994"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="public-nav-social-link"
-              aria-label="TailgateTime on Facebook"
-              title="Facebook"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M14.5 8H17V4.7h-2.6c-3 0-4.6 1.8-4.6 4.8V12H7v3.2h2.8V20h3.4v-4.8h2.9L16.7 12h-3.5V9.9c0-1.2.5-1.9 1.8-1.9z"></path>
-              </svg>
-            </a>
-          </nav>
-          <div class="public-auth-actions">
-            <a href="/#/login?mode=login" class="public-auth-btn login">Login</a>
-            <a href="/#/login?mode=signup" class="public-auth-btn signup">Sign Up</a>
-          </div>
-        </div>
-      </header>
+    <header class="public-nav-shell">
+    <div class="public-nav">
+      <a href="/" class="public-brand">
+        <img src="/images/pennant.svg" alt="" />
+        <strong>TailgateTime</strong>
+      </a>
+      <nav class="public-nav-links" aria-label="Public site">
+        <a href="/">Home</a><a href="/discover">Discover</a><a href="/features">Features</a>
+        <a href="/pricing">Pricing</a><a href="/about">About</a>
+      </nav>
+      <div class="public-auth-actions">
+        <a href="/login?mode=login" class="public-auth-btn login">Log in</a>
+        <a href="/login?mode=signup" class="public-auth-btn signup">Sign up</a>
+      </div>
+    </div>
+  </header>
+  <div class="page-shell">
 
       <main class="rsvp-shell">
         <article class="rsvp-card">
-          <div class="invite-head">
-            <p class="invite-kicker">Tailgate Invite</p>
-            <h1 id="mainMessage">You're invited</h1>
-            <p id="mainSubtitle" class="invite-subtitle">Tell your host if you'll be there.</p>
+          <div class="invite-overview">
+            <img src="/images/lot-at-sunset.jpg" alt="" />
+            <div class="invite-head">
+              <h1 id="mainMessage">You're invited</h1>
+              <p id="mainSubtitle" class="invite-subtitle">Tell your host if you'll be there.</p>
+            </div>
+            <section id="eventDetails" class="event-panel" aria-live="polite"></section>
           </div>
 
-          <section id="eventDetails" class="event-panel" aria-live="polite"></section>
-
+          <div class="invite-reply">
           <form id="rsvpForm" class="rsvp-actions" style="display: none">
-            <div class="rsvp-toggle-row">
+            <h2 id="rsvp-heading">Can you make it?</h2>
+            <div class="rsvp-toggle-row" role="group" aria-labelledby="rsvp-heading">
               <button type="button" id="yesButton" class="button-yes is-active" aria-pressed="true">
                 <span>I'll be there</span><small id="yesSelection">✓ Selected</small>
               </button>
@@ -635,8 +176,7 @@
                 <span id="plusLimitText" class="plus-limit">Limit: 12</span>
               </div>
               <p class="plus-help">
-                Enter your total additional guests. This total includes any guest contacts you add
-                below. The remaining guests stay anonymous.
+                Include everyone you're bringing. You can add contacts below or leave guests anonymous.
               </p>
 
               <label class="plus-label" for="inviteGuestCount">
@@ -667,7 +207,7 @@
 
           <div id="feedbackError" class="feedback feedback-error" role="alert"></div>
 
-          <section id="thankYou" class="thank-you">
+          <section id="thankYou" class="thank-you" role="status">
             <h2 id="thankYouTitle">Thanks for your response.</h2>
             <p id="thankYouBody"></p>
             <div id="thankYouSummary" class="response-summary"></div>
@@ -696,6 +236,7 @@
           <p class="invite-footer">
             Need help? <a href="mailto:team@tailgate-time.com">team@tailgate-time.com</a>
           </p>
+          </div>
         </article>
       </main>
 
@@ -703,10 +244,12 @@
         <div class="site-footer-links">
           <a href="/">Home</a>
           <a href="/about">About</a>
-          <a href="/#/discover">Discover</a>
+          <a href="/discover">Discover</a>
           <a href="/contact.html">Contact &amp; Support</a>
           <a href="/privacy-policy.html">Privacy</a>
           <a href="/terms.html">Terms</a>
+        <a href="https://www.instagram.com/tailgatetime25/" target="_blank" rel="noopener noreferrer">Instagram</a>
+        <a href="https://www.facebook.com/profile.php?id=61577940414994" target="_blank" rel="noopener noreferrer">Facebook</a>
         </div>
         <p class="site-footer-legal">&copy; 2026 TailgateTime. All rights reserved.</p>
       </footer>
@@ -714,9 +257,16 @@
 
     <script>
       const params = new URLSearchParams(window.location.search);
-      const ENV = params.get("env") === "qa" ? "qa" : "prod";
+      const { hostname } = window.location;
+      const isLocalDev = ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+      const qaHost = hostname === "lot-legends.web.app" ||
+        hostname === "lot-legends.firebaseapp.com" ||
+        (hostname.startsWith("lot-legends--") && hostname.endsWith(".web.app"));
+      const requestedEnv = params.get("env");
+      const ENV = requestedEnv === "qa" || requestedEnv === "prod"
+        ? requestedEnv
+        : isLocalDev || qaHost ? "qa" : "prod";
       const PROJECT_ID = ENV === "qa" ? "lot-legends" : "tailgatetime-prod";
-      const isLocalDev = ["localhost", "127.0.0.1"].includes(window.location.hostname);
       const FUNCTIONS_BASE = isLocalDev
         ? `/functions/${PROJECT_ID}`
         : `https://us-central1-${PROJECT_ID}.cloudfunctions.net`;
@@ -974,7 +524,7 @@
         document.getElementById("yesSelection").textContent = state.selectedStatus === "yes" ? "✓ Selected" : "Select";
         document.getElementById("noSelection").textContent = state.selectedStatus === "no" ? "✓ Selected" : "Select";
         document.getElementById("rsvpSelectionSummary").textContent =
-          `Selected: ${state.selectedStatus === "yes" ? "I'll be there" : "Can't make it"}. Save your RSVP below to confirm.`;
+          "Save your RSVP below to confirm.";
         renderPlusGuestControls();
       }
 
@@ -1091,6 +641,7 @@
                   <button
                     type="button"
                     class="guest-remove"
+                    aria-label="Remove guest ${index + 1}"
                     data-action="remove-guest"
                     data-index="${index}"
                     ${state.submitting ? "disabled" : ""}
@@ -1101,6 +652,7 @@
                 <input
                   class="plus-input"
                   type="text"
+                  aria-label="Guest ${index + 1} name (optional)"
                   placeholder="Name (optional)"
                   value="${escapeHtml(guest.name)}"
                   data-index="${index}"
@@ -1111,6 +663,7 @@
                   class="plus-input"
                   type="text"
                   inputmode="tel"
+                  aria-label="Guest ${index + 1} phone (required to link)"
                   placeholder="Phone (required to link)"
                   value="${escapeHtml(guest.phone)}"
                   data-index="${index}"
@@ -1279,9 +832,24 @@
           }
           <h2 class="event-name">${safeEventName}</h2>
           <ul class="event-meta-list">
-            <li><strong>Host:</strong> ${safeHostName}</li>
-            <li><strong>When:</strong> ${safeDateLabel}</li>
-            <li><strong>Where:</strong> ${safeLocationLabel}</li>
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M7 2v6m10-6v6" />
+              </svg>
+              <span>${safeDateLabel}</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M12 22S4 14 4 10a8 8 0 0 1 16 0c0 4-8 12-8 12Z" /><circle cx="12" cy="10" r="3" />
+              </svg>
+              <span>${safeLocationLabel}</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <circle cx="12" cy="7" r="4" /><path d="M3 21a9 7 0 0 1 18 0Z" />
+              </svg>
+              <span>Hosted by ${safeHostName}</span>
+            </li>
           </ul>
         `;
 

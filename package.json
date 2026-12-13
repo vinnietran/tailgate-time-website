@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:mock": "VITE_E2E_MOCK_FIREBASE=true VITE_FIREBASE_PROJECT_ID=demo-tailgatetime MAPS_API_KEY='' VITE_MAPS_API_KEY='' vite --host 127.0.0.1",
     "build": "vite build",
     "build:lot-legends": "vite build --mode lot-legends",
     "build:prod": "vite build --mode tailgatetime-prod",
@@ -16,7 +17,7 @@
     "verify": "npm run typecheck && npm run build",
     "ci": "npm run lint && npm run verify && npm run test:e2e:mock",
     "test:e2e": "playwright test",
-    "test:e2e:mock": "playwright test",
+    "test:e2e:mock": "PLAYWRIGHT_E2E_MODE=mock playwright test",
     "test:e2e:qa": "PLAYWRIGHT_E2E_MODE=qa playwright test",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:ui": "playwright test --ui"

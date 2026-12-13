@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { loadEnv } from "vite";
 
-const PORT = 4173;
+const PORT = process.env.PLAYWRIGHT_E2E_MODE === "qa" ? 4173 : 4174;
 const baseURL = `http://127.0.0.1:${PORT}`;
 const env = loadEnv("", process.cwd(), "");
 const e2eMode = process.env.PLAYWRIGHT_E2E_MODE === "qa" ? "qa" : "mock";
@@ -26,9 +26,9 @@ const webServerCommand =
     ? [
         `VITE_CONNECT_RETURN_URL=${baseURL}/#/account`,
         `VITE_CONNECT_REFRESH_URL=${baseURL}/#/tailgates/new`,
-        `npm run dev -- --host 127.0.0.1 --port ${PORT}`
+        `npm run dev -- --host 127.0.0.1 --port ${PORT} --strictPort`
       ].join(" ")
-    : `VITE_E2E_MOCK_FIREBASE=true npm run dev -- --host 127.0.0.1 --port ${PORT}`;
+    : `VITE_E2E_MOCK_FIREBASE=true VITE_FIREBASE_PROJECT_ID=demo-tailgatetime MAPS_API_KEY=mock VITE_MAPS_API_KEY=mock npm run dev -- --host 127.0.0.1 --port ${PORT} --strictPort`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -39,6 +39,10 @@ export default defineConfig({
   workers: e2eMode === "qa" ? 1 : undefined,
   use: {
     baseURL,
+    // Let page.route serve local fixtures, but never reach live services in mock runs.
+    launchOptions: e2eMode === "mock" ? {
+      args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]
+    } : undefined,
     geolocation: {
       latitude: 40.4468,
       longitude: -79.9901
@@ -66,7 +70,7 @@ export default defineConfig({
   webServer: {
     command: webServerCommand,
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 120000
   }
 });

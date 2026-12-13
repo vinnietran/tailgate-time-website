@@ -1,5 +1,5 @@
 export const isDebugAuth =
-  import.meta.env.VITE_DEBUG_AUTH === "true" || import.meta.env.DEV;
+  import.meta.env.VITE_DEBUG_AUTH === "true" && import.meta.env.DEV;
 
 export function debugAuthLog(message: string, payload?: Record<string, unknown>) {
   if (!isDebugAuth) return;
