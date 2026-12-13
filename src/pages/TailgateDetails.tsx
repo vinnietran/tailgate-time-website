@@ -2000,6 +2000,14 @@ export default function TailgateDetails() {
     setInlineEditSuccess(null);
   }, [detail?.id]);
 
+  const isHostUser = useMemo(() => {
+    if (!detail || !user?.uid) return false;
+    return detail.hostId === user.uid || detail.coHostIds.includes(user.uid);
+  }, [detail, user?.uid]);
+  const canReadSchedule = Boolean(
+    user?.uid && detail && detail.id === id && (isHostUser || detail.schedulePublished)
+  );
+
   useEffect(() => {
     if (!id) {
       setTimelineSteps([]);
@@ -2007,7 +2015,7 @@ export default function TailgateDetails() {
       setTimelineError("Missing tailgate id.");
       return;
     }
-    if (!db) {
+    if (!db || !canReadSchedule) {
       setTimelineSteps([]);
       setTimelineLoading(false);
       setTimelineError(null);
@@ -2045,7 +2053,7 @@ export default function TailgateDetails() {
     );
 
     return () => unsubscribe();
-  }, [id]);
+  }, [id, canReadSchedule, user?.uid]);
 
   // A host editing trivia shouldn't lose a draft when an unrelated guest update
   // refreshes the event snapshot. Keep a fresh fallback without resubscribing.
@@ -2061,7 +2069,7 @@ export default function TailgateDetails() {
       return;
     }
 
-    if (detail?.visibilityType !== "private") {
+    if (detail?.visibilityType !== "private" || detail.id !== id || !isHostUser) {
       setQuizLoading(false);
       setQuizError(null);
       setQuizDocId(null);
@@ -2138,7 +2146,7 @@ export default function TailgateDetails() {
     );
 
     return () => unsubscribe();
-  }, [id, detail?.visibilityType, detail?.quiz?.title, detail?.quiz?.questions.length]);
+  }, [id, isHostUser, detail?.id, detail?.visibilityType, detail?.quiz?.title, detail?.quiz?.questions.length]);
 
   useEffect(() => {
     if (!showQuizEditor) return;
@@ -2166,10 +2174,6 @@ export default function TailgateDetails() {
   }, [savedTailgateStartMs, detail?.timeZone, editingTimelineId]);
 
   const status = useMemo(() => (detail ? resolveStatus(detail) : null), [detail]);
-  const isHostUser = useMemo(() => {
-    if (!detail || !user?.uid) return false;
-    return detail.hostId === user.uid || detail.coHostIds.includes(user.uid);
-  }, [detail, user?.uid]);
   const isEventHost = useMemo(() => {
     if (!detail || !user?.uid) return false;
     return detail.hostId === user.uid;
@@ -2307,7 +2311,7 @@ export default function TailgateDetails() {
   }, [detail?.id]);
 
   useEffect(() => {
-    if (!detail || !db) {
+    if (!detail || detail.id !== id || !db || !isHostUser) {
       setCoHostProfiles({});
       return;
     }
@@ -2364,7 +2368,7 @@ export default function TailgateDetails() {
     return () => {
       cancelled = true;
     };
-  }, [detail, detail?.coHostIds, detail?.hostId]);
+  }, [detail, id, isHostUser]);
 
   useEffect(() => {
     if (status !== "cancelled") return;
@@ -2718,7 +2722,7 @@ export default function TailgateDetails() {
   }, [location.search]);
 
   useEffect(() => {
-    if (checkoutResult !== "success" || !checkoutPurchaseId || !db) {
+    if (checkoutResult !== "success" || !checkoutPurchaseId || !db || !user?.uid) {
       setCheckoutPurchaseStatus(null);
       setCheckoutPurchaseLoading(false);
       return;
@@ -2743,7 +2747,7 @@ export default function TailgateDetails() {
     );
 
     return () => unsubscribe();
-  }, [checkoutPurchaseId, checkoutResult]);
+  }, [checkoutPurchaseId, checkoutResult, user?.uid]);
 
   useEffect(() => {
     if (
@@ -7293,7 +7297,21 @@ export default function TailgateDetails() {
                 <p className="tailgate-details-ticket-error">{timelineError}</p>
               ) : null}
               <div className="tailgate-timeline-list">
-                {timelineLoading ? (
+                {!user?.uid ? (
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() =>
+                      navigate(
+                        `/login?mode=login&redirect=${encodeURIComponent(
+                          `${location.pathname}${location.search}`
+                        )}`
+                      )
+                    }
+                  >
+                    Sign in to view the timeline
+                  </button>
+                ) : timelineLoading ? (
                   <p className="meta-muted">Loading timeline...</p>
                 ) : timelineSteps.length > 0 ? (
                   timelineSteps.map((step) => {

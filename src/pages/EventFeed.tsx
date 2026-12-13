@@ -336,6 +336,12 @@ export default function EventFeed() {
       }
     );
 
+    if (!user?.uid) {
+      setPosts([]);
+      setFeedLoading(false);
+      return eventUnsubscribe;
+    }
+
     const postsQuery = query(
       collection(db, "eventPosts", id, "posts"),
       orderBy("timestamp", "desc")
@@ -360,7 +366,7 @@ export default function EventFeed() {
       eventUnsubscribe();
       postsUnsubscribe();
     };
-  }, [id]);
+  }, [id, user?.uid]);
 
   useEffect(() => {
     if (!db || missingDisplayNameUserIds.length === 0) return;
@@ -970,7 +976,7 @@ export default function EventFeed() {
           ) : (
             <div className="event-feed-signin-note">
               <p className="meta-muted">
-                Sign in to post updates and photos to this event feed.
+                Sign in to read and post updates and photos.
               </p>
               <button
                 type="button"
@@ -985,10 +991,10 @@ export default function EventFeed() {
           )}
         </article>
 
-        {feedError ? <p className="error-banner">{feedError}</p> : null}
+        {user && feedError ? <p className="error-banner">{feedError}</p> : null}
 
         <section className="event-feed-post-list">
-          {feedLoading ? (
+          {!user ? null : feedLoading ? (
             <article className="tailgate-details-card">
               <p className="meta-muted">Loading feed...</p>
             </article>

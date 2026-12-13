@@ -57,6 +57,18 @@ test.describe("Season 3 navigation", () => {
     await expect(theme).toHaveAttribute("data-theme", "dark");
   });
 
+  test("a guest can sign in from the feed without an error or an empty post list", async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem("tt.mock.guest", "1"));
+    const feed = "/tailgates/tg-002/feed";
+    await page.goto(feed);
+    const prompt = page.locator(".event-feed-signin-note");
+    await expect(prompt).toContainText("Sign in to read and post");
+    await expect(page.locator(".error-banner, .event-feed-post-list article")).toHaveCount(0);
+    await prompt.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(/\/login\?/);
+    expect(new URL(page.url()).searchParams.get("redirect")).toBe(feed);
+  });
+
   test("workspace tools route hosts to guest lists or ticket check-in", async ({ page }) => {
     await page.goto("/dashboard");
     await page.getByRole("navigation", { name: "Hosting tools" }).getByRole("link", { name: "Check in guests" }).click();

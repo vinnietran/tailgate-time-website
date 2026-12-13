@@ -258,19 +258,8 @@ const SETTLED_PAYMENT_STATUSES = new Set([
 
 const DASHBOARD_TICKET_LOOKUPS = [
   { collectionName: "tickets", userField: "attendeeUserId", sourceKey: "tickets:attendeeUserId" },
-  { collectionName: "tickets", userField: "userId", sourceKey: "tickets:userId" },
-  { collectionName: "tickets", userField: "guestUserId", sourceKey: "tickets:guestUserId" },
-  { collectionName: "tickets", userField: "purchaserUserId", sourceKey: "tickets:purchaserUserId" },
-  {
-    collectionName: "tailgateTickets",
-    userField: "userId",
-    sourceKey: "tailgateTickets:userId"
-  },
-  {
-    collectionName: "tailgateTickets",
-    userField: "attendeeUserId",
-    sourceKey: "tailgateTickets:attendeeUserId"
-  }
+  { collectionName: "tailgateTickets", userField: "userId", sourceKey: "tailgateTickets:userId" },
+  { collectionName: "ticketPurchases", userField: "buyerUserId", sourceKey: "ticketPurchases:buyerUserId" }
 ] as const;
 
 function isTrueFlag(value: unknown) {
@@ -664,7 +653,11 @@ export function useDashboardTailgates(userId?: string) {
           const ids = new Set<string>();
           snapshot.docs.forEach((snapshotDoc) => {
             const data = snapshotDoc.data() as Record<string, unknown>;
-            if (!isPaidTicketRecord(data)) return;
+            // Checkout drafts can already contain an amount. Only a confirmed
+            // purchase establishes a buyer relationship with the event.
+            if (lookup.collectionName === "ticketPurchases") {
+              if (normalizeToken(data.status) !== "confirmed") return;
+            } else if (!isPaidTicketRecord(data)) return;
             const tailgateId = resolveTicketTailgateId(data);
             if (tailgateId) ids.add(tailgateId);
           });
