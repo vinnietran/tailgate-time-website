@@ -7,24 +7,56 @@
     <link rel="icon" type="image/svg+xml" href="/images/pennant.svg" />
     <meta name="referrer" content="no-referrer" />
     <script src="/appearance.js"></script>
-      <style>
+    <link rel="stylesheet" href="/season-theme.css" />
+    <style>
       * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
       body {
+        --gutter: clamp(14px, 4vw, 32px);
+        --pad: clamp(18px, 2.5vw, 30px);
         margin: 0;
         background: var(--gd-screen);
         color: var(--gd-ink);
         font: 1rem/1.45 var(--gd-font);
         overflow-wrap: anywhere;
       }
-      .page-shell { max-width: 1180px; margin: auto; padding: 16px clamp(14px, 3vw, 32px) 38px; }
-      .rsvp-shell { max-width: 1000px; margin: clamp(20px, 4vw, 48px) auto 0; }
+      :is(h1,h2,h3,p,ul) { margin: 0; }
+      :is(h1,h2,h3) { line-height: 1.15; letter-spacing: -.035em; text-wrap: pretty; }
+      h1 { font-size: clamp(1.75rem, 3vw, 2.2rem); letter-spacing: -.045em; }
+      h2 { font-size: clamp(1.3rem, 2vw, 1.6rem); }
+      h3 { font-size: 1.1rem; }
+      svg {
+        width: 1.25em;
+        height: 1.25em;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      a { display: inline-flex; align-items: center; min-height: 44px; color: var(--gd-muted); text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      header { background: var(--gd-surface); border-bottom: 1px solid var(--gd-line); }
+      .invite-bar, .rsvp-card, footer {
+        width: min(1016px, 100% - 2 * var(--gutter));
+        margin-inline: auto;
+      }
+      .invite-bar, .invite-brand, .invite-help, .plus-head, .plus-guest-head, footer, .store-row, .loading-row {
+        display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem;
+      }
+      .invite-bar { padding-block: clamp(5px, 1vw, 12px); }
+      .invite-brand { color: var(--gd-ink); font-size: 1.25rem; font-weight: 780; letter-spacing: -.055em; gap: .24rem; }
+      .invite-brand img { width: 1.5em; }
+      .invite-help { font-size: .94rem; font-weight: 600; gap: .35rem; }
       .rsvp-card {
-        --pad: clamp(18px, 2.4vw, 28px);
+        margin-top: clamp(14px, 4vw, 48px);
         display: grid;
         align-items: start;
-        gap: 20px;
+        gap: clamp(14px, 2vw, 24px);
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
       }
+      .rsvp-card:not(.ready) { max-width: 490px; grid-template-columns: minmax(0,1fr); }
       .invite-overview, .invite-reply {
         background: var(--gd-surface);
         border-radius: 22px;
@@ -32,22 +64,37 @@
         padding: var(--pad);
         min-width: 0;
       }
-      .invite-overview { overflow: hidden; padding: 0 0 var(--pad); }
-      .invite-overview > img { display: block; width: 100%; aspect-ratio: 2; object-fit: cover; }
-      .invite-head { margin: var(--pad) var(--pad) 0; }
-      .rsvp-card :is(p, h1, h2, h3, ul) { margin: 0; }
-      .rsvp-card :is(h1, h2, h3) { color: var(--gd-ink); letter-spacing: -.035em; line-height: 1.15; }
-      .rsvp-card h1 { font-size: clamp(1.9rem, 4vw, 2.35rem); }
-      .rsvp-card h2 { font-size: 1.45rem; }
-      .rsvp-card h3 { font-size: 1.15rem; }
-      .rsvp-card :is(.invite-subtitle, .plus-help, .event-meta-list, .thank-you p) { color: var(--gd-muted); margin-top: .5rem; }
-      .event-panel:not(:empty) { padding: 1rem 0 0; border-top: 1px solid var(--gd-line); margin: 1.15rem var(--pad) 0; }
-      .rsvp-card .guest-line { color: var(--gd-teal); font-weight: 650; margin-bottom: .35rem; }
-      .rsvp-card .event-meta-list { list-style: none; padding: 0; display: grid; gap: .5rem; }
+      .invite-overview { padding: 0; overflow: hidden; }
+      .cover-frame { position: relative; background: var(--gd-raised); }
+      #eventCover { width: 100%; display: block; aspect-ratio: 2 / 1; object-fit: cover; }
+      .date-tile {
+        position: absolute;
+        bottom: 14px;
+        left: 16px;
+        overflow: hidden;
+        min-width: 3.2rem;
+        text-align: center;
+        background: white;
+        color: var(--gd-deep);
+        border-radius: 12px;
+        font-weight: 760;
+        box-shadow: 0 2px 10px rgb(9 35 44 / 18%);
+      }
+      .date-tile span { display: block; }
+      #coverMonth { background: var(--gd-gold); font-size: .73rem; line-height: 1.8; text-transform: uppercase; letter-spacing: .06em; }
+      #coverDay { font-size: 1.45rem; line-height: 1.4; letter-spacing: -.04em; }
+      .invite-head { padding: var(--pad); }
+      .invite-kicker {
+        display: flex; align-items: center; gap: .42rem;
+        color: var(--gd-teal); font-size: .95rem; font-weight: 650; margin-bottom: .35rem;
+      }
+      .event-meta-list { margin-top: 1rem; list-style: none; padding: 0; display: grid; gap: .55rem; }
       .event-meta-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .65rem; }
-      .event-meta-list svg { width: 1.18rem; height: 1.18rem; margin-top: .15rem; }
-      .rsvp-actions { gap: 1rem; }
-      .rsvp-card button, .rsvp-card input {
+      .event-meta-list svg { color: var(--gd-teal); margin-top: .1em; }
+      .event-meta-list, .thank-you p, .plus-limit, .plus-note { color: var(--gd-muted); }
+      .thank-you p { margin-top: .55rem; }
+      .rsvp-actions { gap: 1.15rem; }
+      button, input {
         font: inherit;
         color: inherit;
         border: none;
@@ -57,149 +104,166 @@
         min-width: 0;
         max-width: 100%;
       }
-      .rsvp-card button {
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: .4rem;
         font-weight: 680;
         cursor: pointer;
         background: var(--gd-raised);
         color: var(--gd-teal);
         line-height: 1.25;
       }
-      .rsvp-card button:disabled { cursor: not-allowed; opacity: .65; }
-      .rsvp-card button:hover:not(:disabled) { filter: brightness(.94); }
-      .rsvp-card .button-save { color: var(--gd-on-gold); background: var(--gd-gold); min-height: 52px; }
-      .rsvp-card .rsvp-toggle-row {
+      button:disabled { cursor: default; opacity: .5; }
+      button:hover:not(:disabled) { filter: brightness(.94); }
+      button:active:not(:disabled) { filter: brightness(.8); }
+      .button-save { color: var(--gd-on-gold); background: var(--gd-gold); min-height: 52px; }
+      .rsvp-toggle-row {
         display: grid;
-        grid-template-columns: repeat(auto-fit,minmax(min(100%, 8rem),1fr));
-        background: var(--gd-screen);
-        padding: 5px;
-        border-radius: 19px;
-        gap: 4px;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: .6rem;
       }
-      .rsvp-toggle-row button { display: grid; gap: 4px; background: none; color: var(--gd-muted); padding: .85rem .4rem; }
-      .rsvp-toggle-row button.is-active { background: var(--gd-teal); color: var(--gd-on-teal); }
-      .rsvp-toggle-row small { font-weight: 500; }
-      .rsvp-selection-summary, .plus-note, .plus-help, .invite-footer { font-size: .93rem; color: var(--gd-muted); }
+      .rsvp-toggle-row button {
+        background: var(--gd-surface);
+        color: var(--gd-ink);
+        border: 1px solid var(--gd-line);
+        padding: .85rem .4rem;
+        min-height: 52px;
+        font-size: .98rem;
+      }
+      .rsvp-toggle-row button[aria-pressed="true"] { background: var(--gd-teal); color: var(--gd-on-teal); border-color: transparent; }
+      .rsvp-toggle-row [aria-pressed="false"] svg { display: none; }
       .plus-note, .plus-section, .feedback, .thank-you { display: none; }
       .plus-note, .feedback { background: var(--gd-screen); padding: .9rem; border-radius: 14px; }
-      .plus-section { padding-top: 1rem; border-top: 1px solid var(--gd-line); }
-      .plus-head, .plus-guest-head, .store-row, .loading-row {
-        display: flex;
+      .plus-section { border-top: 1px solid var(--gd-line); padding-top: 1rem; }
+      .plus-label { display: block; font-weight: 650; letter-spacing: -.02em; }
+      .plus-limit { display: block; font-size: .9rem; margin-top: .1rem; }
+      .guest-counter {
+        display: inline-grid;
         align-items: center;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: .65rem;
-      }
-      .plus-limit { font-weight: 600; color: var(--gd-teal); }
-      .plus-label { display: block; margin: 1rem 0 .45rem; font-weight: 620; }
-      .rsvp-card .plus-input {
-        width: 100%;
+        grid-template-columns: 44px minmax(2.3rem, auto) 44px;
         background: var(--gd-screen);
-        border: 1px solid var(--gd-line);
-        font-size: 1rem;
+        border-radius: 14px;
       }
-      .rsvp-card .plus-input::placeholder { color: var(--gd-muted); }
+      .guest-counter button { padding: 0; background: transparent; min-height: 44px; }
+      .guest-counter input {
+        width: 2.3rem;
+        text-align: center;
+        font-weight: 670;
+        background: transparent;
+        border-radius: 8px;
+        font-variant-numeric: tabular-nums;
+        padding: .25rem 0;
+      }
+      .guest-counter input::placeholder { color: var(--gd-ink); opacity: 1; }
+      .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .plus-input { width: 100%; background: var(--gd-screen); border: 1px solid var(--gd-line); }
+      .plus-input::placeholder { color: var(--gd-muted); }
       .plus-list, .plus-guest-card { display: grid; gap: .75rem; }
       .plus-guest-card { padding: .5rem 0 1rem; border-bottom: 1px solid var(--gd-line); }
-      .rsvp-card .guest-remove { color: var(--gd-danger); background: none; padding-inline: 0; }
-      .rsvp-card .guest-add { width: 100%; background: var(--gd-selected); margin-top: 1rem; }
-      .loading-row { justify-content: center; color: var(--gd-muted); }
+      .plus-guest-card label { font-weight: 550; font-size: .94rem; margin-bottom: -.4rem; }
+      .plus-guest-card input { font-size: 1rem; font-weight: 400; }
+      .guest-remove { color: var(--gd-danger); background: none; padding-inline: 0; }
+      .guest-add { background: transparent; padding-inline: 0; margin-top: .25rem; font-size: .95rem; }
+      .loading-row { justify-content: center; color: var(--gd-muted); margin-top: 1rem; }
       .spinner {
-        border: 3px solid var(--gd-raised);
-        border-top-color: var(--gd-teal);
-        width: 1.3rem;
-        height: 1.3rem;
-        border-radius: 50%;
+        border: 3px solid var(--gd-raised); border-top-color: var(--gd-teal);
+        width: 1.3rem; height: 1.3rem; border-radius: 50%;
       }
       @media (prefers-reduced-motion: no-preference) { .spinner { animation: turn 1s linear infinite; } }
       @keyframes turn { to { transform: rotate(360deg); } }
-      .feedback { color: var(--gd-danger); }
+      .feedback { color: var(--gd-danger); margin-top: 1rem; }
       .response-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 8px; margin-block: 1.3rem; }
       .response-item { display: grid; gap: .2rem; background: var(--gd-selected); padding: .8rem; border-radius: 14px; }
       .response-label { color: var(--gd-muted); font-size: .88rem; }
       .response-value { font-weight: 670; color: var(--gd-teal); }
       .store-row { justify-content: flex-start; margin-top: 1rem; }
-      .store-row img { display: block; height: 44px; max-width: 100%; }
-      .rsvp-card .invite-footer { text-align: center; margin-top: 1rem; }
-      .invite-footer a { color: var(--gd-teal); display: inline-flex; align-items: center; min-height: 44px; }
-      :focus-visible { outline: 3px solid var(--gd-info); outline-offset: 3px; }
+      .store-row img { display: block; height: 44px; max-width: 100%; object-fit: contain; }
+      footer { justify-content: center; gap: 0 1.3rem; color: var(--gd-muted); font-size: .87rem; padding-block: 1rem; }
+      @media (max-width: 40rem) {
+        #eventCover { aspect-ratio: 2.28; }
+        .rsvp-actions { gap: .9rem; }
+        .event-meta-list { font-size: .95rem; gap: .42rem; margin-top: .78rem; }
+        .date-tile { bottom: 12px; left: 14px; }
+      }
+      @media (max-width: 23rem) {
+        .rsvp-toggle-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.1rem), 1fr)); }
+      }
     </style>
-  <link rel="stylesheet" href="/static-page-shell.css" />
   </head>
-  <body class="static-page">
-    <header class="public-nav-shell">
-    <div class="public-nav">
-      <a href="/" class="public-brand">
-        <img src="/images/pennant.svg" alt="" />
-        <strong>TailgateTime</strong>
-      </a>
-      <nav class="public-nav-links" aria-label="Public site">
-        <a href="/">Home</a><a href="/discover">Discover</a><a href="/features">Features</a>
-        <a href="/pricing">Pricing</a><a href="/about">About</a>
-      </nav>
-      <div class="public-auth-actions">
-        <a href="/login?mode=login" class="public-auth-btn login">Log in</a>
-        <a href="/login?mode=signup" class="public-auth-btn signup">Sign up</a>
+  <body>
+    <header>
+      <div class="invite-bar">
+        <a href="/" class="invite-brand">
+          <img src="/images/pennant.svg" alt="" />
+          TailgateTime
+        </a>
+        <a class="invite-help" href="mailto:team@tailgate-time.com" aria-label="Help by email">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.6 2.5c-1.1.7-1.6 1-1.6 2M12 17h.01"/></svg>
+          Help
+        </a>
       </div>
-    </div>
-  </header>
-  <div class="page-shell">
-
-      <main class="rsvp-shell">
-        <article class="rsvp-card">
-          <div class="invite-overview">
-            <img src="/images/lot-at-sunset.jpg" alt="" />
-            <div class="invite-head">
-              <h1 id="mainMessage">You're invited</h1>
-              <p id="mainSubtitle" class="invite-subtitle">Tell your host if you'll be there.</p>
+    </header>
+    <main>
+      <article class="rsvp-card">
+        <div class="invite-overview" hidden>
+          <div class="cover-frame">
+            <img id="eventCover" alt="" referrerpolicy="no-referrer" />
+            <div class="date-tile" aria-hidden="true" hidden>
+              <span id="coverMonth"></span>
+              <span id="coverDay"></span>
             </div>
-            <section id="eventDetails" class="event-panel" aria-live="polite"></section>
           </div>
-
-          <div class="invite-reply">
+          <div class="invite-head">
+            <p class="invite-kicker">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg>
+              <span id="invitationGreeting"></span>
+            </p>
+            <h1 id="eventName"></h1>
+            <section id="eventDetails" aria-live="polite"></section>
+          </div>
+        </div>
+        <div class="invite-reply">
+          <div id="inviteStatus" aria-live="polite">
+            <h1 id="mainMessage">Your invitation</h1>
+          </div>
           <form id="rsvpForm" class="rsvp-actions" style="display: none">
             <h2 id="rsvp-heading">Can you make it?</h2>
             <div class="rsvp-toggle-row" role="group" aria-labelledby="rsvp-heading">
-              <button type="button" id="yesButton" class="button-yes is-active" aria-pressed="true">
-                <span>I'll be there</span><small id="yesSelection">✓ Selected</small>
+              <button type="button" id="yesButton" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>
+                <span>I'll be there</span>
               </button>
-              <button type="button" id="noButton" class="button-no" aria-pressed="false">
-                <span>Can't make it</span><small id="noSelection">Select</small>
+              <button type="button" id="noButton" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>
+                <span>Can't make it</span>
               </button>
             </div>
-
-            <p id="rsvpSelectionSummary" class="rsvp-selection-summary" aria-live="polite"></p>
-            <div id="plusGuestNote" class="plus-note" aria-live="polite"></div>
-
-            <section id="plusSection" class="plus-section" aria-live="polite">
+            <div id="plusGuestNote" class="plus-note"></div>
+            <section id="plusSection" class="plus-section">
               <div class="plus-head">
-                <h3>Guests you're bringing</h3>
-                <span id="plusLimitText" class="plus-limit">Limit: 12</span>
+                <div>
+                  <label for="inviteGuestCount" class="plus-label">Additional guests</label>
+                  <span id="plusLimitText" class="plus-limit"></span>
+                </div>
+                <div class="guest-counter">
+                  <button id="fewerGuests" type="button" aria-label="Decrease guest count">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+                  </button>
+                  <input id="inviteGuestCount" type="text" inputmode="numeric" maxlength="2" placeholder="0"
+                    aria-label="Total additional guests you are bringing" aria-describedby="plusLimitText" />
+                  <button id="moreGuests" type="button" aria-label="Increase guest count">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14 M12 5v14"/></svg>
+                  </button>
+                </div>
               </div>
-              <p class="plus-help">
-                Include everyone you're bringing. You can add contacts below or leave guests anonymous.
-              </p>
-
-              <label class="plus-label" for="inviteGuestCount">
-                Total additional guests you are bringing
-              </label>
-              <input
-                id="inviteGuestCount"
-                class="plus-input"
-                type="text"
-                inputmode="numeric"
-                placeholder="0"
-              />
-
+              <span id="guestCountStatus" role="status" class="visually-hidden"></span>
               <div id="plusGuestList" class="plus-list"></div>
-
-              <button type="button" id="addGuestButton" class="button-no guest-add">
-                Add guest contact
-              </button>
+              <button type="button" id="addGuestButton" class="guest-add">Add guest contact</button>
             </section>
-
-            <button type="submit" id="saveButton" class="button-yes button-save">Save RSVP</button>
+            <button type="submit" id="saveButton" class="button-save">Save RSVP</button>
           </form>
-
           <div id="loadingRow" class="loading-row" aria-live="polite">
             <div class="spinner" aria-hidden="true"></div>
             <span id="loadingCopy">Loading invite details...</span>
@@ -233,27 +297,14 @@
             </div>
           </section>
 
-          <p class="invite-footer">
-            Need help? <a href="mailto:team@tailgate-time.com">team@tailgate-time.com</a>
-          </p>
-          </div>
-        </article>
-      </main>
-
-      <footer class="site-footer">
-        <div class="site-footer-links">
-          <a href="/">Home</a>
-          <a href="/about">About</a>
-          <a href="/discover">Discover</a>
-          <a href="/contact.html">Contact &amp; Support</a>
-          <a href="/privacy-policy.html">Privacy</a>
-          <a href="/terms.html">Terms</a>
-        <a href="https://www.instagram.com/tailgatetime25/" target="_blank" rel="noopener noreferrer">Instagram</a>
-        <a href="https://www.facebook.com/profile.php?id=61577940414994" target="_blank" rel="noopener noreferrer">Facebook</a>
         </div>
-        <p class="site-footer-legal">&copy; 2026 TailgateTime. All rights reserved.</p>
-      </footer>
-    </div>
+      </article>
+    </main>
+    <footer>
+      <a href="/privacy-policy.html">Privacy</a>
+      <a href="/terms.html">Terms</a>
+      <a href="/contact.html">Contact</a>
+    </footer>
 
     <script>
       const params = new URLSearchParams(window.location.search);
@@ -310,8 +361,11 @@
         },
       };
 
+      const inviteStatus = document.getElementById("inviteStatus");
+      const eventCover = document.getElementById("eventCover");
+      const moreGuests = document.getElementById("moreGuests");
+      const fewerGuests = document.getElementById("fewerGuests");
       const mainMessage = document.getElementById("mainMessage");
-      const mainSubtitle = document.getElementById("mainSubtitle");
       const eventDetails = document.getElementById("eventDetails");
       const rsvpForm = document.getElementById("rsvpForm");
       const yesButton = document.getElementById("yesButton");
@@ -534,31 +588,38 @@
 
       function updateRsvpSelection(status) {
         state.selectedStatus = status === "no" ? "no" : "yes";
-        yesButton.classList.toggle("is-active", state.selectedStatus === "yes");
-        noButton.classList.toggle("is-active", state.selectedStatus === "no");
         yesButton.setAttribute("aria-pressed", String(state.selectedStatus === "yes"));
         noButton.setAttribute("aria-pressed", String(state.selectedStatus === "no"));
-        document.getElementById("yesSelection").textContent = state.selectedStatus === "yes" ? "✓ Selected" : "Select";
-        document.getElementById("noSelection").textContent = state.selectedStatus === "no" ? "✓ Selected" : "Select";
-        document.getElementById("rsvpSelectionSummary").textContent =
-          "Save your RSVP below to confirm.";
         renderPlusGuestControls();
       }
 
-      function toReadableDate(value) {
-        const date = new Date(value);
-        if (Number.isNaN(date.getTime())) {
-          return "Date TBD";
-        }
-        return date.toLocaleString("en-US", {
-          weekday: "long",
-          year: "numeric",
-          month: "long",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          hour12: true,
+      function renderCover(value) {
+        const fallback = "/images/lot-at-sunset.jpg";
+        const bucket = "https://firebasestorage.googleapis.com/v0/b/" + PROJECT_ID;
+        // Only the verified invitation response can supply a photo. Never use URL parameters.
+        const isCover = typeof value === "string" && [".firebasestorage.app", ".appspot.com"]
+          .some(suffix => value.startsWith(bucket + suffix + "/o/tailgateCovers%2F"));
+        eventCover.onerror = () => {
+          if (eventCover.getAttribute("src") !== fallback) {
+            eventCover.src = fallback;
+          } else {
+            eventCover.closest(".cover-frame").hidden = true;
+          }
+        };
+        eventCover.src = isCover ? value : fallback;
+      }
+
+      function renderDate(value) {
+        const date = new Date(value ?? NaN);
+        if (Number.isNaN(date.getTime())) return "Date TBD";
+        document.getElementById("coverMonth").textContent = date.toLocaleDateString("en-US", { month: "short" });
+        document.getElementById("coverDay").textContent = date.getDate();
+        document.querySelector(".date-tile").hidden = false;
+        const day = date.toLocaleDateString("en-US", {
+          weekday: "short", year: "numeric", month: "short", day: "numeric"
         });
+        const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+        return day + " · " + time;
       }
 
       function clearFeedback() {
@@ -583,7 +644,7 @@
         yesButton.disabled = disabled;
         noButton.disabled = disabled;
         saveButton.disabled = disabled;
-        addGuestButton.disabled = disabled;
+        if (disabled) addGuestButton.disabled = true;
       }
 
       function pluralize(count, singular, plural = `${singular}s`) {
@@ -632,17 +693,17 @@
         `;
       }
 
-      function syncRsvpEntryCopy() {
-        if (state.hasResponded) {
-          mainMessage.textContent = "Update your RSVP";
-          mainSubtitle.textContent = "Your current response is loaded below. You can make changes anytime.";
-          saveButton.textContent = "Update RSVP";
-          return;
-        }
-
-        mainMessage.textContent = "You're invited";
-        mainSubtitle.textContent = "Tell your host if you'll be there.";
-        saveButton.textContent = "Save RSVP";
+      function showInvitation(guestName, eventName) {
+        const greeting = state.hasResponded ? "Welcome back" : "You're invited";
+        document.getElementById("invitationGreeting").textContent =
+          guestName ? greeting + ", " + guestName + "!" : greeting;
+        document.getElementById("eventName").textContent = eventName;
+        document.getElementById("rsvp-heading").textContent =
+          state.hasResponded ? "Update your RSVP" : "Can you make it?";
+        saveButton.textContent = state.hasResponded ? "Update RSVP" : "Save RSVP";
+        inviteStatus.hidden = true;
+        document.querySelector(".invite-overview").hidden = false;
+        document.querySelector(".rsvp-card").classList.add("ready");
       }
 
       function renderPlusGuestList() {
@@ -658,30 +719,32 @@
                   <button
                     type="button"
                     class="guest-remove"
-                    aria-label="Remove guest ${index + 1}"
+                    aria-label="Remove contact for guest ${index + 1}"
                     data-action="remove-guest"
                     data-index="${index}"
                     ${state.submitting ? "disabled" : ""}
                   >
-                    Remove
+                    Remove contact
                   </button>
                 </div>
-                <input
+                <label for="guestName-${index}">Name (optional)</label>
+                <input id="guestName-${index}"
                   class="plus-input"
                   type="text"
                   aria-label="Guest ${index + 1} name (optional)"
-                  placeholder="Name (optional)"
+                  autocomplete="off"
                   value="${escapeHtml(guest.name)}"
                   data-index="${index}"
                   data-field="name"
                   ${state.submitting ? "disabled" : ""}
                 />
-                <input
+                <label for="guestPhone-${index}">Phone (required to link)</label>
+                <input id="guestPhone-${index}"
                   class="plus-input"
-                  type="text"
+                  type="tel"
                   inputmode="tel"
                   aria-label="Guest ${index + 1} phone (required to link)"
-                  placeholder="Phone (required to link)"
+                  placeholder="(555) 555-0123" autocomplete="off"
                   value="${escapeHtml(guest.phone)}"
                   data-index="${index}"
                   data-field="phone"
@@ -693,17 +756,33 @@
         });
       }
 
+      function syncGuestCount() {
+        const count = Number(state.inviteGuestCount);
+        const contacts = state.additionalGuests.length;
+        inviteGuestCountInput.value = state.inviteGuestCount;
+        inviteGuestCountInput.disabled = state.submitting;
+        fewerGuests.disabled = state.submitting || count <= contacts;
+        moreGuests.disabled = state.submitting || count >= state.plusGuestLimit;
+        plusLimitText.textContent = "Up to " + state.plusGuestLimit;
+        document.getElementById("guestCountStatus").textContent =
+          count + " additional " + pluralize(count, "guest");
+        addGuestButton.hidden = count <= contacts;
+        addGuestButton.disabled = state.submitting || count <= contacts;
+      }
+
+      function setGuestCount(count) {
+        if (state.submitting || !state.plusGuestsAllowed || state.selectedStatus !== "yes") return;
+        // Lowering the total cannot silently discard an existing contact.
+        state.inviteGuestCount = String(Math.max(state.additionalGuests.length, Math.min(count, state.plusGuestLimit)));
+        syncGuestCount();
+      }
+
       function renderPlusGuestControls() {
-        const showPermissionNote =
-          !state.plusGuestsAllowed;
-        plusGuestNote.style.display = showPermissionNote ? "block" : "none";
-        plusGuestNote.textContent = showPermissionNote
-          ? "This invite does not include guest +1 permissions."
-          : "";
-
-        const showPlusSection = state.plusGuestsAllowed && state.selectedStatus === "yes";
+        const going = state.selectedStatus === "yes";
+        plusGuestNote.style.display = !state.plusGuestsAllowed && going ? "block" : "none";
+        plusGuestNote.textContent = "This invitation is just for you.";
+        const showPlusSection = state.plusGuestsAllowed && going;
         plusSection.style.display = showPlusSection ? "block" : "none";
-
         if (!showPlusSection) {
           inviteGuestCountInput.value = "";
           inviteGuestCountInput.disabled = true;
@@ -712,17 +791,7 @@
           return;
         }
 
-        plusLimitText.textContent = `Limit: ${state.plusGuestLimit}`;
-        inviteGuestCountInput.value = state.inviteGuestCount;
-        inviteGuestCountInput.disabled = state.submitting;
-
-        const canAddGuest =
-          !state.submitting && state.additionalGuests.length < state.plusGuestLimit;
-        addGuestButton.disabled = !canAddGuest;
-        addGuestButton.textContent = canAddGuest
-          ? "Add guest contact"
-          : "Guest contact limit reached";
-
+        syncGuestCount();
         renderPlusGuestList();
       }
 
@@ -771,7 +840,7 @@
         const eventName = firstString(data.eventName, data.name) || "Tailgate Event";
         const hostName = firstString(data.hostName, asRecord(data.host)?.name) || "Tailgate Host";
         const dateValue = data.dateTime ?? data.startDateTime ?? data.startAt;
-        const dateLabel = toReadableDate(dateValue);
+        const dateLabel = renderDate(dateValue);
         const locationInfo = resolveLocationInfo(data.location, data.locationCoords);
 
         state.eventSnapshot = {
@@ -833,21 +902,15 @@
           : 0;
         const totalExistingGuests = anonymousGuestCountValue + state.additionalGuests.length;
         state.inviteGuestCount =
-          state.plusGuestsAllowed && totalExistingGuests > 0 ? String(totalExistingGuests) : "";
+          state.plusGuestsAllowed ? String(totalExistingGuests) : "";
 
-        const safeGuestName = escapeHtml(guestName);
-        const safeEventName = escapeHtml(eventName);
+        renderCover(data.coverImageUrl);
+        showInvitation(guestName, eventName);
         const safeHostName = escapeHtml(hostName);
         const safeDateLabel = escapeHtml(dateLabel);
         const safeLocationLabel = escapeHtml(locationInfo.label);
 
         eventDetails.innerHTML = `
-          ${
-            guestName
-              ? `<p class="guest-line">Hey ${safeGuestName}!</p>`
-              : ""
-          }
-          <h2 class="event-name">${safeEventName}</h2>
           <ul class="event-meta-list">
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -871,7 +934,6 @@
         `;
 
         updateRsvpSelection(state.selectedStatus);
-        syncRsvpEntryCopy();
       }
 
       async function loadEventDetails() {
@@ -880,13 +942,11 @@
         thankYouSummary.innerHTML = "";
         rsvpForm.style.display = "none";
         state.hasResponded = false;
-        syncRsvpEntryCopy();
 
         if (!eventId || !guestId || !token) {
           setLoading(false);
           showError("This RSVP link is missing event details. Ask your host for a new invite link.");
           mainMessage.textContent = "Invite link issue";
-          mainSubtitle.textContent = "This invite is missing required details.";
           return;
         }
 
@@ -906,15 +966,20 @@
           }
 
           const data = await response.json();
-          renderEventDetails(data || {});
+          if (!asRecord(data) || (!firstString(data.eventName, data.name) && !asRecord(data.guest))) {
+            throw new Error("Invalid invitation");
+          }
+          renderEventDetails(data);
 
           rsvpForm.style.display = "grid";
           setButtonsDisabled(false);
         } catch {
           setButtonsDisabled(true);
-          showError("Unable to load invite details right now. Please try again.");
+          document.querySelector(".invite-overview").hidden = true;
+          document.querySelector(".rsvp-card").classList.remove("ready");
+          inviteStatus.hidden = false;
+          showError("Check the link or ask your host for a new invitation.");
           mainMessage.textContent = "Invite unavailable";
-          mainSubtitle.textContent = "We couldn't load the event details right now.";
         } finally {
           setLoading(false);
         }
@@ -958,6 +1023,7 @@
           return;
         }
 
+        if (state.plusGuestsAllowed && status === "yes") setGuestCount(Number(state.inviteGuestCount));
         clearFeedback();
         state.submitting = true;
         setButtonsDisabled(true);
@@ -1009,6 +1075,10 @@
 
           rsvpForm.style.display = "none";
           thankYou.style.display = "block";
+          document.getElementById("invitationGreeting").textContent =
+            status === "yes" ? "RSVP confirmed" : "Response saved";
+          thankYouTitle.tabIndex = -1;
+          thankYouTitle.focus();
           renderSubmissionSummary(
             status,
             normalizedAnonymousGuestCount,
@@ -1016,16 +1086,12 @@
           );
 
           if (status === "yes") {
-            mainMessage.textContent = "RSVP confirmed";
-            mainSubtitle.textContent = "You're on the list. Here's your event snapshot.";
             thankYouTitle.textContent = "You're all set";
             thankYouBody.textContent = `We've saved your response for ${state.eventSnapshot.eventName}.`;
             thankYouCtaTitle.textContent = "Get the full game-day experience";
             thankYouCtaBody.textContent =
               "Download the app for live updates, discovery, and everything around kickoff.";
           } else {
-            mainMessage.textContent = "Response saved";
-            mainSubtitle.textContent = "Your host has your update. Here's your event snapshot.";
             thankYouTitle.textContent = "Thanks for the heads up";
             thankYouBody.textContent = `We updated ${state.eventSnapshot.hostName}'s guest list for ${state.eventSnapshot.eventName}.`;
             thankYouCtaTitle.textContent = "Keep up with TailgateTime";
@@ -1059,24 +1125,26 @@
         void submitRSVP(state.selectedStatus);
       });
 
-      inviteGuestCountInput.addEventListener("input", (event) => {
-        if (!state.plusGuestsAllowed || state.selectedStatus !== "yes") {
-          state.inviteGuestCount = "";
-          inviteGuestCountInput.value = "";
-          return;
-        }
-        state.inviteGuestCount = sanitizeGuestCountInput(event.target.value || "");
-        inviteGuestCountInput.value = state.inviteGuestCount;
+      fewerGuests.addEventListener("click", () => setGuestCount(Number(state.inviteGuestCount) - 1));
+      moreGuests.addEventListener("click", () => setGuestCount(Number(state.inviteGuestCount) + 1));
+      inviteGuestCountInput.addEventListener("focus", () => inviteGuestCountInput.select());
+      inviteGuestCountInput.addEventListener("input", () => {
+        if (state.submitting || !state.plusGuestsAllowed || state.selectedStatus !== "yes") return;
+        const digits = sanitizeGuestCountInput(inviteGuestCountInput.value);
+        state.inviteGuestCount = digits ? String(Math.min(Number(digits), state.plusGuestLimit)) : "";
+        syncGuestCount();
       });
+      inviteGuestCountInput.addEventListener("blur", () => setGuestCount(Number(state.inviteGuestCount)));
 
       addGuestButton.addEventListener("click", () => {
         if (state.submitting) return;
         if (!state.plusGuestsAllowed || state.selectedStatus !== "yes") return;
-        if (state.additionalGuests.length >= state.plusGuestLimit) return;
+        if (state.additionalGuests.length >= Number(state.inviteGuestCount)) return;
         state.additionalGuests.push(
           createGuestDraft({}, state.additionalGuests.length)
         );
         renderPlusGuestControls();
+        plusGuestList.querySelector(".plus-guest-card:last-child input").focus();
       });
 
       plusGuestList.addEventListener("input", (event) => {
@@ -1108,6 +1176,7 @@
         }
         state.additionalGuests.splice(index, 1);
         renderPlusGuestControls();
+        addGuestButton.focus();
       });
 
       document.addEventListener("DOMContentLoaded", () => {

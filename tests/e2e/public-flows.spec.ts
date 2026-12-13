@@ -196,7 +196,7 @@ test.describe("Public flows", () => {
     await page.goto("/rsvp.html?eventId=private-1&guestId=guest-1&token=token-1&env=qa");
 
     await expect(
-      page.getByText("This invite does not include guest +1 permissions.")
+      page.getByText("This invitation is just for you.")
     ).toBeVisible();
     await expect(page.getByLabel("Total additional guests you are bringing")).toBeHidden();
     expect(new URL(page.url()).searchParams.has("token")).toBe(false);
