@@ -275,7 +275,23 @@
 
       const eventId = params.get("eventId");
       const guestId = params.get("guestId");
-      const token = params.get("token");
+      const fragment = new URLSearchParams(window.location.hash.slice(1));
+      const token = params.get("token") || fragment.get("token");
+      // Keep older invitations refreshable without repeating their token
+      // in the URL sent to the web server on subsequent page loads.
+      if (params.has("token")) {
+        params.delete("token");
+        if (token) fragment.set("token", token);
+        const url = new URL(window.location.href);
+        url.search = params.toString();
+        url.hash = fragment.toString();
+        window.history.replaceState(window.history.state, "", url);
+      }
+
+      window.addEventListener("hashchange", () => {
+        const next = new URLSearchParams(window.location.hash.slice(1));
+        if (next.get("token") !== token) window.location.reload();
+      });
 
       const state = {
         selectedStatus: "yes",
@@ -375,7 +391,8 @@
       }
 
       function toPhoneDigits(raw) {
-        return String(raw || "").replace(/\D/g, "").slice(0, 10);
+        const digits = String(raw || "").replace(/\D/g, "");
+        return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits.slice(0, 10);
       }
 
       function resolveBooleanFlag(...values) {
@@ -865,7 +882,7 @@
         state.hasResponded = false;
         syncRsvpEntryCopy();
 
-        if (!eventId) {
+        if (!eventId || !guestId || !token) {
           setLoading(false);
           showError("This RSVP link is missing event details. Ask your host for a new invite link.");
           mainMessage.textContent = "Invite link issue";
@@ -876,16 +893,12 @@
         setLoading(true, "Loading invite details...");
 
         try {
-          const detailsParams = new URLSearchParams();
-          detailsParams.set("eventId", eventId);
-          if (guestId) {
-            detailsParams.set("guestId", guestId);
-          }
-          if (token) {
-            detailsParams.set("token", token);
-          }
-          const response = await fetch(`${FUNCTIONS_BASE}/getEventDetails?${detailsParams.toString()}`, {
-            method: "GET",
+          const response = await fetch(`${FUNCTIONS_BASE}/getEventDetails`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ eventId, guestId, token }),
+            cache: "no-store",
+            referrerPolicy: "no-referrer",
           });
 
           if (!response.ok) {
@@ -897,13 +910,11 @@
 
           rsvpForm.style.display = "grid";
           setButtonsDisabled(false);
-        } catch (error) {
-          console.error("Failed to load event details", error);
+        } catch {
+          setButtonsDisabled(true);
           showError("Unable to load invite details right now. Please try again.");
           mainMessage.textContent = "Invite unavailable";
           mainSubtitle.textContent = "We couldn't load the event details right now.";
-          rsvpForm.style.display = "grid";
-          setButtonsDisabled(false);
         } finally {
           setLoading(false);
         }

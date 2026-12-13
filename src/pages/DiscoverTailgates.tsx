@@ -1,7 +1,7 @@
 import { formatDateTime, formatDateTimeRange } from "../utils/format";
 import { validTimeZone } from "../utils/eventTimeZone";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { watchPublicListings } from "../lib/publicListings";
 import { getBlob, getDownloadURL, ref } from "firebase/storage";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import AppShell from "../components/AppShell";
@@ -20,7 +20,7 @@ import {
 } from "../features/ticketing/ticketTypes";
 import { useAuth } from "../hooks/useAuth";
 import { usePlacesAutocomplete } from "../hooks/usePlacesAutocomplete";
-import { db, storage as firebaseStorage } from "../lib/firebase";
+import { functions, storage as firebaseStorage } from "../lib/firebase";
 import { loadGoogleMapsSdk } from "../lib/googleMapsSdk";
 import { buildEventSizeSummary, formatTicketPricingLabel } from "../utils/tailgate";
 import { resolveLocationLabel } from "../utils/location";
@@ -72,7 +72,7 @@ type DiscoverTailgate = DiscoverTailgateRecord & {
 const DEFAULT_RADIUS_MILES = 50;
 const EARTH_RADIUS_MILES = 3958.8;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
-const MAPS_API_KEY = !db ? "" : (
+const MAPS_API_KEY = !functions ? "" : (
   import.meta.env.MAPS_API_KEY ??
   import.meta.env.VITE_MAPS_API_KEY ??
   ""
@@ -174,55 +174,6 @@ function coerceNumber(value: unknown): number | undefined {
   return undefined;
 }
 
-function countAnonymousPlusGuests(
-  attendee: Record<string, unknown> | null
-): number {
-  if (!attendee) return 0;
-
-  const candidates = [
-    attendee.plusGuestsAnonymousCount,
-    attendee.additionalGuestCount,
-    attendee.plusGuestsNoContactCount,
-    attendee.anonymousGuestCount
-  ];
-
-  for (const value of candidates) {
-    const numeric = coerceNumber(value);
-    if (typeof numeric === "number") {
-      return Math.max(0, Math.floor(numeric));
-    }
-  }
-
-  return 0;
-}
-
-function normalizeDiscoverAttendeeStatus(value: unknown) {
-  const normalized = (firstString(value) ?? "").trim().toLowerCase();
-
-  if (
-    normalized === "attending" ||
-    normalized === "going" ||
-    normalized === "accepted" ||
-    normalized === "confirmed"
-  ) {
-    return "Attending";
-  }
-
-  if (
-    normalized === "not attending" ||
-    normalized === "declined" ||
-    normalized === "not going"
-  ) {
-    return "Not Attending";
-  }
-
-  if (normalized === "host") {
-    return "Host";
-  }
-
-  return "Pending";
-}
-
 function normalizeDate(value: unknown): Date | null {
   if (!value) return null;
   if (value instanceof Date) return value;
@@ -246,11 +197,10 @@ function normalizeDate(value: unknown): Date | null {
 }
 
 function resolveLocationSummary(data: Record<string, unknown>) {
-  const combined = resolveLocationLabel(data.location);
+  const combined = firstString(data.locationSummary) ?? resolveLocationLabel(data.location);
   if (combined) return combined;
 
   const direct = firstString(
-    data.locationSummary,
     data.location,
     data.venueName,
     data.address,
@@ -438,46 +388,6 @@ function resolveTicketSalesCloseAt(
   return null;
 }
 
-function countConfirmedDiscoverAttendees(
-  data: Record<string, unknown>,
-  hostId: string
-) {
-  const attendees = Array.isArray(data.attendees) ? data.attendees : [];
-  const seen = new Set<string>();
-
-  return attendees.reduce((sum, entry, index) => {
-    const attendee = asRecord(entry);
-    if (!attendee) return sum;
-
-    const attendeeId =
-      firstString(attendee.id, attendee.token) ??
-      `${firstString(attendee.userId, attendee.uid) ?? "guest"}-${index}`;
-    if (seen.has(attendeeId)) {
-      return sum;
-    }
-    seen.add(attendeeId);
-
-    const isAdditionalGuestInvite = attendee.isAdditionalGuestInvite === true;
-    const userId = firstString(attendee.userId, attendee.uid, attendee.id);
-    const hasContactInfo =
-      (firstString(attendee.displayName, attendee.name, attendee.phone, attendee.email)?.length ??
-        0) > 0;
-
-    let status = normalizeDiscoverAttendeeStatus(attendee.status);
-    if (isAdditionalGuestInvite && hasContactInfo && status !== "Not Attending") {
-      status = "Attending";
-    }
-    if (userId && userId === hostId && !isAdditionalGuestInvite) {
-      status = "Host";
-    }
-    if (status !== "Attending") {
-      return sum;
-    }
-
-    return sum + 1 + countAnonymousPlusGuests(attendee);
-  }, 0);
-}
-
 function resolveConfirmedAttendanceCount(
   data: Record<string, unknown>,
   visibilityType: "open_free" | "open_paid"
@@ -489,17 +399,10 @@ function resolveConfirmedAttendanceCount(
         coerceNumber(data.confirmedPaidCount) ??
           coerceNumber(data.ticketsSold) ??
           coerceNumber(data.rsvpsConfirmed) ??
+          coerceNumber(data.confirmedCount) ??
           0
       )
     );
-  }
-
-  const attendeeHeadcount = countConfirmedDiscoverAttendees(
-    data,
-    firstString(data.hostId, data.hostUserId, data.ownerId) ?? ""
-  );
-  if (attendeeHeadcount > 0) {
-    return attendeeHeadcount;
   }
 
   return Math.max(
@@ -899,7 +802,7 @@ async function geocodeLocationQuery(
   query: string,
   mapsApiKey?: string
 ): Promise<{ lat: number; lng: number; label: string } | null> {
-  if (!db && /^(pittsburgh(,? pa)?|152\d\d)$/i.test(query)) {
+  if (!functions && /^(pittsburgh(,? pa)?|152\d\d)$/i.test(query)) {
     return { ...MOCK_COORDS[0], label: "Pittsburgh, PA" };
   }
   const key = (mapsApiKey ?? "").trim();
@@ -1207,7 +1110,7 @@ function Discover({storageKey}: {storageKey: string}) {
   };
 
   useEffect(() => {
-    if (!db) {
+    if (!functions) {
       const showDemo = import.meta.env.VITE_E2E_MOCK_FIREBASE === "true";
       setSourceTailgates(showDemo ? fromMockTailgates() : []);
       setLoadingState("idle");
@@ -1218,11 +1121,10 @@ function Discover({storageKey}: {storageKey: string}) {
     setLoadingState("initial");
     setError(null);
 
-    const unsubscribe = onSnapshot(
-      query(collection(db, "tailgateEvents"), where("visibilityType", "in", ["open_free", "open_paid"])),
-      (snapshot) => {
-        const items = snapshot.docs
-          .map((doc) => toDiscoverTailgateRecord(doc.id, doc.data() as Record<string, unknown>))
+    return watchPublicListings(
+      (events) => {
+        const items = events
+          .map((event) => toDiscoverTailgateRecord(event.id, event))
           .filter((item): item is DiscoverTailgateRecord => Boolean(item));
 
         setSourceTailgates(items);
@@ -1231,12 +1133,11 @@ function Discover({storageKey}: {storageKey: string}) {
       },
       (err) => {
         console.error("Failed to load discover tailgates", err);
+        setSourceTailgates([]);
         setError("We couldn't load open tailgates right now.");
         setLoadingState("idle");
       }
     );
-
-    return () => unsubscribe();
   }, [reloadKey]);
 
   const [now, setNow] = useState(() => new Date());

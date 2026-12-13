@@ -3,7 +3,7 @@ import HostFaq from "../components/HostFaq";
 import { CustomerStories, ProductScreenshots } from "../components/AuditContent";
 import { validTimeZone } from "../utils/eventTimeZone";
 import { useEffect, useState } from "react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { watchPublicListings } from "../lib/publicListings";
 import { Link } from "react-router-dom";
 import {
   IconLocation,
@@ -14,7 +14,7 @@ import {
 import { PublicTopNav } from "../components/PublicTopNav";
 import SiteFooter from "../components/SiteFooter";
 import { useAuth } from "../hooks/useAuth";
-import { db } from "../lib/firebase";
+import { functions } from "../lib/firebase";
 import {
   formatCurrencyFromCents,
   formatDateTimeRange
@@ -33,7 +33,6 @@ const BUFFALO_TAILGATES_LISTING_HOST =
     ? "Buffalo Tailgates"
     : "Vinnie Tranquillo";
 const EXPERIENCE_LISTING_HOST = "The Experience Event and Tailgate";
-const OPEN_LISTING_VISIBILITY_TYPES = ["open_free", "open_paid"] as const;
 const HOMEPAGE_DISCOVER_EVENT_LIMIT = 8;
 const DEFAULT_TAILGATE_LISTING_COVER = "/images/lot-at-sunset.jpg";
 
@@ -235,7 +234,8 @@ function toHomepageTailgateListing(
     normalizeDate(data.startDateTime) ??
     normalizeDate(data.startAt) ??
     normalizeDate(data.eventDateTime) ??
-    normalizeDate(data.eventDate);
+    normalizeDate(data.eventDate) ??
+    normalizeDate(data.startsAt);
   const endDateTime =
     normalizeDate(data.endDateTime) ??
     normalizeDate(data.endAt) ??
@@ -301,7 +301,7 @@ export default function Home() {
   const [openListingsError, setOpenListingsError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!db) {
+    if (!functions) {
       setUpcomingTailgateListings([]);
       setBuffaloListings([]);
       setExperienceListings([]);
@@ -313,18 +313,10 @@ export default function Home() {
     setOpenListingsLoading(true);
     setOpenListingsError(null);
 
-    const publicTailgatesQuery = query(
-      collection(db, "tailgateEvents"),
-      where("visibilityType", "in", [...OPEN_LISTING_VISIBILITY_TYPES])
-    );
-
-    const unsubscribe = onSnapshot(
-      publicTailgatesQuery,
-      (snapshot) => {
-        const listings = snapshot.docs
-          .map((document) =>
-            toHomepageTailgateListing(document.id, document.data() as Record<string, unknown>)
-          )
+    return watchPublicListings(
+      (events) => {
+        const listings = events
+          .map((event) => toHomepageTailgateListing(event.id, event))
           .filter((item): item is HomepageTailgateListing => Boolean(item))
           .sort((a, b) => {
             const aTime = a.startDateTime?.getTime() ?? Number.POSITIVE_INFINITY;
@@ -341,6 +333,7 @@ export default function Home() {
       },
       (error) => {
         console.error("Failed to load homepage tailgate listings", error);
+        setLiveListingCount(0);
         setUpcomingTailgateListings([]);
         setBuffaloListings([]);
         setExperienceListings([]);
@@ -348,8 +341,6 @@ export default function Home() {
         setOpenListingsError("Upcoming tailgates are not available right now.");
       }
     );
-
-    return () => unsubscribe();
   }, []);
 
   const activePartner = featuredPartners[activePartnerIndex];

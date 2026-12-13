@@ -12,11 +12,12 @@ import {
   Timestamp
 } from "firebase/firestore";
 import { getBlob, getDownloadURL, ref, uploadBytes } from "firebase/storage";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import AppShell from "../components/AppShell";
 import { useAuth } from "../hooks/useAuth";
 import { useDialog } from "../hooks/useDialog";
 import { db, storage } from "../lib/firebase";
+import { fetchTailgateView } from "../lib/eventViews";
 import { formatDateTimeRange } from "../utils/format";
 
 const placeholderAvatar = `data:image/svg+xml,${encodeURIComponent(
@@ -207,7 +208,19 @@ function extractStoragePathFromValue(value: string) {
 }
 
 export default function EventFeed() {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return null;
+  // Clear posts, previews and drafts before a different viewer or invite can render.
+  return <EventFeedView key={JSON.stringify([location.key, user?.uid])} />;
+}
+
+function EventFeedView() {
   const { id } = useParams();
+  const [params] = useSearchParams();
+  const guestId = firstString(params.get("guestId"));
+  const token = firstString(params.get("token"));
+  const invite = guestId && token ? "?" + new URLSearchParams({ guestId, token }) : "";
   const navigate = useNavigate();
   const { user } = useAuth();
   const { confirm } = useDialog();
@@ -223,13 +236,13 @@ export default function EventFeed() {
   const [eventEndAt, setEventEndAt] = useState<Date | null>(null);
   const [posts, setPosts] = useState<EventFeedPost[]>([]);
   const [feedLoading, setFeedLoading] = useState(true);
+  const [feedReady, setFeedReady] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
   const [composerText, setComposerText] = useState("");
   const [composerImages, setComposerImages] = useState<ComposerImage[]>([]);
   const [posting, setPosting] = useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
-  const [displayNamesByUserId, setDisplayNamesByUserId] = useState<Record<string, string>>({});
   const [profilePicturesByUserId, setProfilePicturesByUserId] = useState<Record<string, string>>(
     {}
   );
@@ -249,9 +262,9 @@ export default function EventFeed() {
   });
 
   const canPost =
-    (composerText.trim().length > 0 || composerImages.length > 0) && !posting;
-  const eventPath = id ? `/tailgates/${encodeURIComponent(id)}` : "/discover";
-  const feedPath = id ? `/tailgates/${encodeURIComponent(id)}/feed` : "/discover";
+    feedReady && (composerText.trim().length > 0 || composerImages.length > 0) && !posting;
+  const eventPath = id ? `/tailgates/${encodeURIComponent(id)}${invite}` : "/discover";
+  const feedPath = id ? `/tailgates/${encodeURIComponent(id)}/feed${invite}` : "/discover";
   const composerAvatar = user?.uid
     ? profilePicturesByUserId[user.uid] ?? placeholderAvatar
     : placeholderAvatar;
@@ -261,20 +274,9 @@ export default function EventFeed() {
     posts.forEach((post) => {
       if (post.userId) ids.add(post.userId);
     });
-    if (user?.uid) ids.add(user.uid);
+    if (feedReady && user?.uid) ids.add(user.uid);
     return Array.from(ids);
-  }, [posts, user?.uid]);
-
-  const missingDisplayNameUserIds = useMemo(() => {
-    const ids = new Set<string>();
-    posts.forEach((post) => {
-      if (!post.userId) return;
-      if (post.displayName) return;
-      if (displayNamesByUserId[post.userId]) return;
-      ids.add(post.userId);
-    });
-    return Array.from(ids);
-  }, [displayNamesByUserId, posts]);
+  }, [feedReady, posts, user?.uid]);
 
   useEffect(() => {
     activeComposerPreviewUrlsRef.current = composerImages.map((image) => image.previewUrl);
@@ -303,110 +305,67 @@ export default function EventFeed() {
     setFeedLoading(true);
     setFeedError(null);
 
-    const eventRef = doc(db, "tailgateEvents", id);
-    const eventUnsubscribe = onSnapshot(
-      eventRef,
-      (snapshot) => {
-        if (!snapshot.exists()) {
-          setEventName("Tailgate");
-          setEventStartAt(null);
-          setEventEndAt(null);
+    let active = true;
+    let stopPosts: (() => void) | undefined;
+    const firestore = db;
+    const eventId = id;
+    const unavailable = () => {
+      if (!active) return;
+      setFeedReady(false);
+      setPosts([]);
+      setFeedError("Unable to load event feed right now.");
+      setFeedLoading(false);
+    };
+
+    async function loadFeed() {
+      if (!active) return;
+      try {
+        const { event } = await fetchTailgateView({
+          eventId, ...(guestId && token ? { guestId, token } : {})
+        });
+        if (!active) return;
+        setEventTimeZone(validTimeZone(event.timeZone));
+        setEventName(firstString(event.eventName, event.name, event.title) ?? "Tailgate");
+        setEventStartAt(
+          normalizeDate(event.dateTime) ??
+          normalizeDate(event.startDateTime) ??
+          normalizeDate(event.startAt) ??
+          normalizeDate(event.startsAt)
+        );
+        setEventEndAt(
+          normalizeDate(event.endDateTime) ??
+          normalizeDate(event.endAt) ??
+          normalizeDate(event.eventEndAt) ??
+          normalizeDate(event.tailgateEndAt)
+        );
+
+        if (!user?.uid) {
+          setFeedLoading(false);
           return;
         }
 
-        const data = snapshot.data() as Record<string, unknown>;
-        setEventTimeZone(validTimeZone(data.timeZone));
-        setEventName(firstString(data.eventName, data.name, data.title) ?? "Tailgate");
-        setEventStartAt(
-          normalizeDate(data.dateTime) ??
-            normalizeDate(data.startDateTime) ??
-            normalizeDate(data.startAt) ??
-            null
+        const postsQuery = query(
+          collection(firestore, "eventPosts", eventId, "posts"),
+          orderBy("timestamp", "desc")
         );
-        setEventEndAt(
-          normalizeDate(data.endDateTime) ??
-            normalizeDate(data.endAt) ??
-            normalizeDate(data.eventEndAt) ??
-            normalizeDate(data.tailgateEndAt) ??
-            null
-        );
-      },
-      (eventError) => {
-        console.error("Failed to load event metadata for feed", eventError);
+        stopPosts = onSnapshot(postsQuery, snapshot => {
+          if (!active) return;
+          const rows = snapshot.docs.map(post => toEventFeedPost(post.id, post.data()));
+          setPosts(rows);
+          setFeedReady(true);
+          setFeedLoading(false);
+        }, unavailable);
+      } catch {
+        unavailable();
       }
-    );
-
-    if (!user?.uid) {
-      setPosts([]);
-      setFeedLoading(false);
-      return eventUnsubscribe;
     }
 
-    const postsQuery = query(
-      collection(db, "eventPosts", id, "posts"),
-      orderBy("timestamp", "desc")
-    );
-    const postsUnsubscribe = onSnapshot(
-      postsQuery,
-      (snapshot) => {
-        const nextPosts = snapshot.docs.map((snapshotDoc) =>
-          toEventFeedPost(snapshotDoc.id, snapshotDoc.data() as Record<string, unknown>)
-        );
-        setPosts(nextPosts);
-        setFeedLoading(false);
-      },
-      (snapshotError) => {
-        console.error("Failed to load event feed posts", snapshotError);
-        setFeedError("Unable to load event feed right now.");
-        setFeedLoading(false);
-      }
-    );
-
+    queueMicrotask(loadFeed);
     return () => {
-      eventUnsubscribe();
-      postsUnsubscribe();
+      active = false;
+      stopPosts?.();
     };
-  }, [id, user?.uid]);
-
-  useEffect(() => {
-    if (!db || missingDisplayNameUserIds.length === 0) return;
-    const firestore = db;
-    let isCancelled = false;
-
-    const fetchDisplayNames = async () => {
-      const mappedEntries = await Promise.all(
-        missingDisplayNameUserIds.map(async (userId) => {
-          try {
-            const userSnapshot = await getDoc(doc(firestore, "users", userId));
-            if (!userSnapshot.exists()) return [userId, "Tailgater"] as const;
-            const data = userSnapshot.data() as Record<string, unknown>;
-            const nameFromFields = firstString(
-              data.displayName,
-              [firstString(data.firstName), firstString(data.lastName)]
-                .filter(Boolean)
-                .join(" "),
-              data.name
-            );
-            return [userId, nameFromFields ?? "Tailgater"] as const;
-          } catch {
-            return [userId, "Tailgater"] as const;
-          }
-        })
-      );
-
-      if (isCancelled) return;
-      const nextMap: Record<string, string> = {};
-      mappedEntries.forEach(([userId, displayName]) => {
-        nextMap[userId] = displayName;
-      });
-      setDisplayNamesByUserId((previous) => ({ ...previous, ...nextMap }));
-    };
-
-    void fetchDisplayNames();
-    return () => {
-      isCancelled = true;
-    };
-  }, [missingDisplayNameUserIds]);
+  }, [id, user?.uid, guestId, token]);
 
   useEffect(() => {
     if (!storage || avatarUserIds.length === 0) return;
@@ -590,8 +549,7 @@ export default function EventFeed() {
         uploadedImageUrls.push(imageUrl);
       }
 
-      let displayName =
-        firstString(user.displayName, displayNamesByUserId[user.uid]) ?? "";
+      let displayName = firstString(user.displayName) ?? "";
       if (!displayName) {
         try {
           const userSnapshot = await getDoc(doc(db, "users", user.uid));
@@ -631,7 +589,7 @@ export default function EventFeed() {
   };
 
   const handleDeletePost = async (postId: string) => {
-    if (!id || !db) return;
+    if (!id || !db || !feedReady || !user) return;
     const confirmed = await confirm({
       title: "Delete this post?",
       message: "This post will be permanently removed from the event feed.",
@@ -901,7 +859,7 @@ export default function EventFeed() {
           ) : null}
         </article>
 
-        <article className="tailgate-details-card event-feed-composer-card">
+        {(!user || feedReady) && <article className="tailgate-details-card event-feed-composer-card">
           {user ? (
             <>
               <div className="event-feed-composer-row">
@@ -989,7 +947,7 @@ export default function EventFeed() {
               </button>
             </div>
           )}
-        </article>
+        </article>}
 
         {user && feedError ? <p className="error-banner">{feedError}</p> : null}
 
@@ -998,13 +956,9 @@ export default function EventFeed() {
             <article className="tailgate-details-card">
               <p className="meta-muted">Loading feed...</p>
             </article>
-          ) : posts.length > 0 ? (
+          ) : !feedReady ? null : posts.length > 0 ? (
             posts.map((post) => {
-              const authorName =
-                firstString(
-                  post.displayName,
-                  post.userId ? displayNamesByUserId[post.userId] : undefined
-                ) ?? "Tailgater";
+              const authorName = firstString(post.displayName, post.userId === user.uid ? user.displayName : null) ?? "Tailgater";
               const avatarUrl = post.userId
                 ? profilePicturesByUserId[post.userId] ?? placeholderAvatar
                 : placeholderAvatar;

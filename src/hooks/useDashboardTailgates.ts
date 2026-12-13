@@ -2,9 +2,11 @@ import { getEventStatus } from "../utils/tailgate";
 import { validTimeZone } from "../utils/eventTimeZone";
 import { useEffect, useState } from "react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { auth, db, functions } from "../lib/firebase";
+import { fetchMyTailgateViews } from "../lib/eventViews";
 import { TailgateEvent } from "../types";
 import { mockTailgates } from "../data/mockTailgates";
+import { localPreview } from "../data/mockUser";
 import { debugAuthLog } from "../utils/debug";
 import { resolveLocationLabel } from "../utils/location";
 
@@ -45,31 +47,6 @@ function coerceCount(value: unknown): number | null {
   return Math.max(0, Math.round(parsed));
 }
 
-function attendeeUserIdFromRecord(attendee: Record<string, unknown>) {
-  return firstString(
-    attendee.userId,
-    attendee.uid,
-    attendee.id,
-    attendee.attendeeUserId,
-    attendee.linkedUserId
-  );
-}
-
-function anonymousPlusGuestCount(attendee: Record<string, unknown>) {
-  const raw =
-    coerceCount(attendee.plusGuestsAnonymousCount) ??
-    coerceCount(attendee.additionalGuestCount) ??
-    coerceCount(attendee.plusGuestsNoContactCount) ??
-    coerceCount(attendee.plusGuestCount) ??
-    coerceCount(attendee.plusGuestsCount) ??
-    0;
-  return Math.max(0, Math.floor(raw));
-}
-
-function asArrayLength(value: unknown): number | null {
-  return Array.isArray(value) ? value.length : null;
-}
-
 function normalizeDate(value: unknown) {
   if (!value) return new Date(0);
   if (value instanceof Date) return value;
@@ -94,6 +71,7 @@ function pickDate(data: Record<string, unknown>) {
     data.startDateTime,
     data.startTime,
     data.startAt,
+    data.startsAt,
     data.eventStartAt,
     data.eventDateTime,
     data.tailgateStartAt,
@@ -148,11 +126,10 @@ function deriveVisibilityType(data: Record<string, unknown>): TailgateEvent["vis
 }
 
 function deriveLocationSummary(data: Record<string, unknown>) {
-  const combined = resolveLocationLabel(data.location);
+  const combined = firstString(data.locationSummary) ?? resolveLocationLabel(data.location);
   if (combined) return combined;
 
   const direct = firstString(
-    data.locationSummary,
     data.location,
     data.venueName,
     data.address,
@@ -200,20 +177,6 @@ const PAYOUT_SENT_STATUSES = new Set([
   "success"
 ]);
 
-const ATTENDING_EVENT_STATUSES = new Set([
-  "attending",
-  "going",
-  "host",
-  "hosted",
-  "confirmed",
-  "checked_in",
-  "pending",
-  "invited",
-  "undecided",
-  "requested",
-  "awaiting_response"
-]);
-
 const NON_ATTENDING_EVENT_STATUSES = new Set([
   "not_attending",
   "not attending",
@@ -222,45 +185,6 @@ const NON_ATTENDING_EVENT_STATUSES = new Set([
   "declined",
   "removed"
 ]);
-
-const PAID_TICKET_STATUSES = new Set([
-  "valid",
-  "checked_in",
-  "confirmed",
-  "paid",
-  "purchase_succeeded",
-  "refunded",
-  "refund_processed",
-  "refund_succeeded"
-]);
-
-const NON_PAID_TICKET_STATUSES = new Set([
-  "created",
-  "pending",
-  "processing",
-  "failed",
-  "canceled",
-  "cancelled",
-  "expired",
-  "abandoned",
-  "voided",
-  "requires_payment_method",
-  "requires_action"
-]);
-
-const SETTLED_PAYMENT_STATUSES = new Set([
-  "paid",
-  "succeeded",
-  "complete",
-  "completed",
-  "captured"
-]);
-
-const DASHBOARD_TICKET_LOOKUPS = [
-  { collectionName: "tickets", userField: "attendeeUserId", sourceKey: "tickets:attendeeUserId" },
-  { collectionName: "tailgateTickets", userField: "userId", sourceKey: "tailgateTickets:userId" },
-  { collectionName: "ticketPurchases", userField: "buyerUserId", sourceKey: "ticketPurchases:buyerUserId" }
-] as const;
 
 function isTrueFlag(value: unknown) {
   if (value === true) return true;
@@ -272,23 +196,6 @@ function isTrueFlag(value: unknown) {
 
 function normalizeToken(value: unknown) {
   return firstString(value)?.toLowerCase() ?? "";
-}
-
-function attendeeStatus(value: unknown): "host" | "attending" | "pending" | "not_attending" {
-  const raw = normalizeToken(value);
-  if (!raw) return "attending";
-  if (raw === "host" || raw === "hosting" || raw === "hosted") return "host";
-  if (
-    raw === "not_attending" ||
-    raw === "not attending" ||
-    raw === "not_going" ||
-    raw === "not going" ||
-    raw === "declined"
-  ) {
-    return "not_attending";
-  }
-  if (raw === "pending" || raw === "invited" || raw === "undecided") return "pending";
-  return "attending";
 }
 
 function hasValidDate(value: unknown) {
@@ -343,45 +250,8 @@ function derivePayoutStatus(data: Record<string, unknown>): TailgateEvent["payou
 }
 
 function normalizeTailgate(id: string, data: Record<string, unknown>): TailgateEvent {
-  const hostUserId = String(
-    data.hostUserId ?? data.hostId ?? data.ownerId ?? data.createdByUid ?? ""
-  );
-
-  let attendeeConfirmedCount = 0;
-  let attendeePendingCount = 0;
-  if (Array.isArray(data.attendees)) {
-    data.attendees.forEach((entry) => {
-      const attendee = asRecord(entry);
-      if (!attendee) return;
-      const resolvedStatus = attendeeStatus(attendee.status);
-      const attendeeUserId = attendeeUserIdFromRecord(attendee);
-      if (resolvedStatus === "host") return;
-      if (attendeeUserId && attendeeUserId === hostUserId) return;
-      if (resolvedStatus === "not_attending") return;
-      const headcount = 1 + anonymousPlusGuestCount(attendee);
-      if (resolvedStatus === "pending") {
-        attendeePendingCount += headcount;
-        return;
-      }
-      attendeeConfirmedCount += headcount;
-    });
-  }
-
-  const arrayConfirmedCount =
-    asArrayLength(data.attendeeIds) ??
-    asArrayLength(data.attendeeUserIds) ??
-    asArrayLength(data.attendeesUserIds) ??
-    asArrayLength(data.goingUserIds) ??
-    asArrayLength(data.rsvpUserIds) ??
-    0;
-  const arrayPendingCount =
-    asArrayLength(data.pendingUserIds) ??
-    asArrayLength(data.rsvpPendingUserIds) ??
-    asArrayLength(data.invitedUserIds) ??
-    0;
-
-  const derivedConfirmedCount = Math.max(attendeeConfirmedCount, arrayConfirmedCount);
-  const derivedPendingCount = Math.max(attendeePendingCount, arrayPendingCount);
+  const hostUserId = firstString(data.hostId) ?? "";
+  // The viewer row may represent a ticket. Only aggregate counts describe attendance.
   const explicitConfirmedCount =
     coerceCount(data.rsvpsConfirmed) ??
     coerceCount(data.confirmedCount) ??
@@ -392,8 +262,8 @@ function normalizeTailgate(id: string, data: Record<string, unknown>): TailgateE
     coerceCount(data.pendingCount) ??
     coerceCount(data.rsvpPendingCount);
 
-  const rsvpsConfirmed = Math.max(explicitConfirmedCount ?? 0, derivedConfirmedCount);
-  const rsvpsPending = Math.max(explicitPendingCount ?? 0, derivedPendingCount);
+  const rsvpsConfirmed = explicitConfirmedCount ?? 0;
+  const rsvpsPending = explicitPendingCount ?? 0;
   const capacity =
     coerceNumber(data.capacity) ??
     coerceNumber(data.maxGuests) ??
@@ -404,8 +274,7 @@ function normalizeTailgate(id: string, data: Record<string, unknown>): TailgateE
     coerceNumber(data.soldCount) ??
     coerceNumber(data.ticketsPurchased) ??
     coerceNumber(data.paidAttendees) ??
-    rsvpsConfirmed ??
-    0;
+    rsvpsConfirmed;
 
   return {
     id,
@@ -439,47 +308,13 @@ function resolveRelationship(
   data: Record<string, unknown>,
   userId: string
 ): DashboardRelationship | null {
-  const hostMatches = [
-    firstString(data.hostUserId),
-    firstString(data.hostId),
-    firstString(data.ownerId),
-    firstString(data.createdByUid)
-  ].some((value) => value === userId);
-  if (hostMatches) return "hosting";
-
-  if (Array.isArray(data.coHostIds) && data.coHostIds.some((value) => value === userId)) {
-    return "co_hosting";
-  }
-
-  const attendees = Array.isArray(data.attendees) ? data.attendees : [];
-  const attendingMatch = attendees.some((attendee) => {
-    const record = asRecord(attendee);
-    if (!record) return false;
-    const attendeeUid = firstString(record.userId, record.uid, record.id);
-    if (attendeeUid !== userId) return false;
-    const status = normalizeToken(record.status);
-    if (!status) return true;
-    if (NON_ATTENDING_EVENT_STATUSES.has(status)) return false;
-    return ATTENDING_EVENT_STATUSES.has(status);
+  if (data.hostId === userId) return "hosting";
+  if (Array.isArray(data.coHostIds) && data.coHostIds.includes(userId)) return "co_hosting";
+  const attending = Array.isArray(data.attendees) && data.attendees.some((entry) => {
+    const attendee = asRecord(entry);
+    return attendee?.userId === userId && !NON_ATTENDING_EVENT_STATUSES.has(normalizeToken(attendee.status));
   });
-  if (attendingMatch) return "attending";
-
-  const fallbackAttendingFields = [
-    data.attendeeIds,
-    data.attendeeUserIds,
-    data.attendeesUserIds,
-    data.goingUserIds,
-    data.rsvpUserIds,
-    data.invitedUserIds,
-    data.pendingUserIds,
-    data.rsvpPendingUserIds
-  ];
-  const fallbackMatch = fallbackAttendingFields.some(
-    (value) => Array.isArray(value) && value.some((entry) => entry === userId)
-  );
-  if (fallbackMatch) return "attending";
-
-  return null;
+  return attending ? "attending" : null;
 }
 
 function sortTailgates(items: DashboardTailgate[]) {
@@ -509,177 +344,100 @@ function sortDashboardPast(items: DashboardTailgate[]) {
   });
 }
 
-function resolveTicketTailgateId(data: Record<string, unknown>) {
-  const event = asRecord(data.event);
-  const tailgate = asRecord(data.tailgate);
-  return firstString(
-    data.tailgateId,
-    data.eventId,
-    data.tailgateEventId,
-    event?.tailgateId,
-    event?.id,
-    tailgate?.tailgateId,
-    tailgate?.id
-  );
-}
-
-function isPaidTicketRecord(data: Record<string, unknown>) {
-  const status = normalizeToken(data.status);
-  if (status && NON_PAID_TICKET_STATUSES.has(status)) return false;
-  if (status && PAID_TICKET_STATUSES.has(status)) return true;
-
-  const paymentStatus = normalizeToken(
-    data.paymentStatus ?? data.checkoutStatus ?? data.purchaseStatus ?? data.chargeStatus
-  );
-  if (paymentStatus && SETTLED_PAYMENT_STATUSES.has(paymentStatus)) return true;
-  if (paymentStatus && NON_PAID_TICKET_STATUSES.has(paymentStatus)) return false;
-
-  const isPaidFlag = [data.isPaid, data.paid, data.paymentComplete, data.purchaseComplete].some(
-    isTrueFlag
-  );
-  if (isPaidFlag) return true;
-
-  const paidCentsCandidates = [
-    data.totalPaidCents,
-    data.amountPaidCents,
-    data.totalAmountCents,
-    data.chargeAmountCents
-  ];
-  return paidCentsCandidates.some((value) => {
-    const cents = coerceNumber(value);
-    return typeof cents === "number" && cents > 0;
-  });
-}
+type DashboardState = {
+  userId: string;
+  tailgates: DashboardTailgate[];
+  error: string | null;
+};
 
 export function useDashboardTailgates(userId?: string) {
-  const [tailgates, setTailgates] = useState<DashboardTailgate[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<DashboardState | null>(null);
+  // Do not expose the previous account's cards while auth or a request changes.
+  const current = state?.userId === userId ? state : null;
+  const tailgates = current?.tailgates ?? [];
+  const loading = !!userId && !current;
+  const error = current?.error ?? null;
 
   useEffect(() => {
-    if (!userId) {
-      setTailgates([]);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    if (!db) {
-      if (import.meta.env.DEV) {
-        setTailgates(
-          mockTailgates
-            .filter((tailgate) => tailgate.hostUserId === userId)
-            .map((tailgate) => ({ ...tailgate, relationship: "hosting" as const }))
-        );
-      }
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    const firestore = db;
-
-    const eventsById = new Map<string, Record<string, unknown>>();
-    const ticketTailgateIdsBySource = new Map<string, Set<string>>();
-    const readyTicketSources = new Set<string>();
-    let hasEventSnapshot = false;
-
-    const applySnapshotState = () => {
-      if (!hasEventSnapshot) return;
-
-      const ticketTailgateIds = new Set<string>();
-      ticketTailgateIdsBySource.forEach((ids) => {
-        ids.forEach((tailgateId) => ticketTailgateIds.add(tailgateId));
+    setState(null);
+    if (!userId) return;
+    if (!functions) {
+      const rows = localPreview ? mockTailgates.filter(event => event.hostUserId === userId) : [];
+      setState({
+        userId,
+        tailgates: rows.map(event => ({ ...event, relationship: "hosting" })),
+        error: localPreview ? null : "Failed to load tailgates."
       });
+      return;
+    }
 
-      const nextTailgates: DashboardTailgate[] = Array.from(eventsById.entries())
-        .map(([eventId, data]) => {
-          const relationship = resolveRelationship(data, userId);
-          const hasPaidTicket = ticketTailgateIds.has(eventId);
-          const effectiveRelationship = relationship ?? (hasPaidTicket ? "attending" : null);
-          if (!effectiveRelationship) return null;
+    let active = true;
+    let loadingViews = false;
+    let dirty = false;
+    let timer: number | undefined;
+    let lastCompleted = 0;
+    const currentUser = () => active && auth?.currentUser?.uid === userId;
 
-          return {
-            ...normalizeTailgate(eventId, data),
-            relationship: effectiveRelationship
-          } as DashboardTailgate;
-        })
-        .filter((event): event is DashboardTailgate => Boolean(event));
-
-      const sorted = sortTailgates(nextTailgates);
-      setTailgates(sorted);
-      if (readyTicketSources.size >= DASHBOARD_TICKET_LOOKUPS.length) {
-        setLoading(false);
+    // The service supports historical membership formats that require a scan.
+    // Recheck on tab return and manager changes, without polling the entire history.
+    const refresh = async () => {
+      window.clearTimeout(timer);
+      if (!currentUser() || loadingViews || document.hidden) return;
+      if (!dirty && Date.now() - lastCompleted < 1_000) return;
+      loadingViews = true;
+      dirty = false;
+      try {
+        const events = await fetchMyTailgateViews();
+        if (!currentUser()) return;
+        const rows: DashboardTailgate[] = [];
+        for (const event of events) {
+          const relationship = resolveRelationship(event, userId);
+          if (relationship) rows.push({ ...normalizeTailgate(event.id, event), relationship });
+        }
+        setState({ userId, tailgates: sortTailgates(rows), error: null });
+      } catch {
+        if (currentUser()) setState({ userId, tailgates: [], error: "Failed to load tailgates." });
+      } finally {
+        loadingViews = false;
+        lastCompleted = Date.now();
+        if (dirty && currentUser() && !document.hidden) timer = window.setTimeout(refresh, 1_000);
       }
-      setError(null);
-      debugAuthLog("dashboard:tailgates-loaded", {
-        uid: userId,
-        total: sorted.length,
-        hosting: sorted.filter((event) => event.relationship === "hosting").length,
-        attending: sorted.filter((event) => event.relationship === "attending").length
+    };
+
+    // Scoped manager listeners signal changes only. Re-fetch the authorized
+    // summaries so relationship changes and aggregate counts use one source.
+    const watchChanges = (field: "hostId" | "coHostIds") => {
+      if (!db || !currentUser()) return;
+      let ready = false;
+      const managedEvents = query(
+        collection(db, "tailgateEvents"),
+        where(field, field === "hostId" ? "==" : "array-contains", userId)
+      );
+      return onSnapshot(managedEvents, () => {
+        if (ready && currentUser()) {
+          dirty = true;
+          window.clearTimeout(timer);
+          if (!loadingViews && !document.hidden) timer = window.setTimeout(refresh, 1_000);
+        }
+        ready = true;
+      }, () => {
+        // Initial and focus-based reads still work without a live listener.
+        debugAuthLog("dashboard:live-updates-unavailable", { field });
       });
     };
 
-    const unsubscribeEvents = onSnapshot(
-      collection(firestore, "tailgateEvents"),
-      (snapshot) => {
-        eventsById.clear();
-        snapshot.docs.forEach((snapshotDoc) => {
-          eventsById.set(snapshotDoc.id, snapshotDoc.data() as Record<string, unknown>);
-        });
-        hasEventSnapshot = true;
-        applySnapshotState();
-      },
-      (snapshotError) => {
-        console.error("Failed to load dashboard tailgates", snapshotError);
-        setError(
-          snapshotError instanceof Error
-            ? snapshotError.message
-            : "Failed to load tailgates."
-        );
-        setLoading(false);
-      }
-    );
-
-    const ticketUnsubscribes = DASHBOARD_TICKET_LOOKUPS.map((lookup) =>
-      onSnapshot(
-        query(
-          collection(firestore, lookup.collectionName),
-          where(lookup.userField, "==", userId)
-        ),
-        (snapshot) => {
-          const ids = new Set<string>();
-          snapshot.docs.forEach((snapshotDoc) => {
-            const data = snapshotDoc.data() as Record<string, unknown>;
-            // Checkout drafts can already contain an amount. Only a confirmed
-            // purchase establishes a buyer relationship with the event.
-            if (lookup.collectionName === "ticketPurchases") {
-              if (normalizeToken(data.status) !== "confirmed") return;
-            } else if (!isPaidTicketRecord(data)) return;
-            const tailgateId = resolveTicketTailgateId(data);
-            if (tailgateId) ids.add(tailgateId);
-          });
-          ticketTailgateIdsBySource.set(lookup.sourceKey, ids);
-          readyTicketSources.add(lookup.sourceKey);
-          applySnapshotState();
-        },
-        (ticketError) => {
-          console.error(
-            `Failed to load dashboard ticket relationships from ${lookup.collectionName}.${lookup.userField}`,
-            ticketError
-          );
-          ticketTailgateIdsBySource.set(lookup.sourceKey, new Set<string>());
-          readyTicketSources.add(lookup.sourceKey);
-          applySnapshotState();
-        }
-      )
-    );
-
+    const stopHosting = watchChanges("hostId");
+    const stopCoHosting = watchChanges("coHostIds");
+    queueMicrotask(refresh);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
-      unsubscribeEvents();
-      ticketUnsubscribes.forEach((unsubscribe) => unsubscribe());
+      active = false;
+      window.clearTimeout(timer);
+      stopHosting?.();
+      stopCoHosting?.();
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, [userId]);
 

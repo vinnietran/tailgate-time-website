@@ -2,7 +2,15 @@
 
 The website is a separate repository from the Expo app. The initial source and interface review on December 13, 2026 was local. A separately authorized QA deployment and its checks are recorded below.
 
-## Release blocker
+## Event access follow-up
+
+The website now uses listPublicTailgates for the home page and Discover, getTailgateView for event details, and getMyTailgateViews for the dashboard. Public responses use an explicit field list. The separate RSVP page sends credentials in a POST body and accepts existing invitation URLs. A guest can see their own party. A manager can open the original event record.
+
+Deploy the three callable functions and the companion RSVP endpoints before publishing the new website or tightening Firestore permissions. Run the browser suite and check a fresh signed-out session on both the home page and Discover. Check authenticated host tools in QA. Use the companion app's docs/EVENT_ACCESS.md to test and deploy the correct rules for each project. Production temporarily keeps broad signed-in access for older mobile builds. This remains a privacy risk until the mobile rollout is complete.
+
+The host sitemap, canonical URLs, and share metadata use the project’s configured site domain. The signed-in dashboard still scans historical membership fields on the server to find old events. Plan an indexed membership migration as the collection grows.
+
+## Original release blocker
 
 **The Firestore rules in the Season 3 app source permit unauthenticated reads of entire event documents.** In the companion app at `8d1d4197`, `firestore.rules` lines 165–167 grant public get and list on `tailgateEvents`. A document can contain private event details and attendee information. The initial audit did not examine deployed rules or live data. This is a finding about the checked-in rules, not evidence of a data incident.
 

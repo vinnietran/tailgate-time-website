@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { _test } = require("../index");
+const { getFirestore } = require("firebase-admin/firestore");
+const { _test, renderHostPage, renderHostSitemap } = require("../index");
 
 test("normalizes host slugs deterministically", () => {
   assert.equal(_test.normalizeSlug("East 32 Dolphins Tailgate"), "east-32-dolphins-tailgate");
@@ -72,9 +73,9 @@ test("renders host-specific SEO metadata server-side", () => {
       publicPageSetupCompleted: true
     },
     upcomingTailgates: []
-  }, "https://tailgatetime.com");
+  }, "tailgatetime-prod");
   assert.match(html, /<title>Buffalo Tailgates \| TailgateTime<\/title>/);
-  assert.match(html, /rel="canonical" href="https:\/\/tailgatetime.com\/hosts\/buffalo-tailgates"/);
+  assert.match(html, /rel="canonical" href="https:\/\/tailgate-time\.com\/hosts\/buffalo-tailgates"/);
   assert.match(html, /application\/ld\+json/);
   assert.match(html, /Tailgate gallery/);
   assert.match(html, /https:\/\/example.com\/gallery.jpg/);
@@ -91,7 +92,7 @@ test("renders the full navigation and a quote-safe share handler", () => {
       publicPageSetupCompleted: true
     },
     upcomingTailgates: []
-  }, "https://tailgatetime.com");
+  }, "tailgatetime-prod");
 
   assert.match(html, /class="public-nav"/);
   assert.match(html, />Discover<\/a>/);
@@ -117,7 +118,7 @@ test("public cards use the Season 3 shell and only render escaped public content
       galleryImageUrls: ["//invalid.example/remote.jpg", "data:text/html,<b>Fake</b>"]
     },
     upcomingTailgates: [event, { ...event, name: "Never public", isPrivate: true }]
-  }, "https://tailgatetime.com");
+  }, "tailgatetime-prod");
   assert.match(html, /appearance\.js/);
   assert.match(html, /static-page-shell\.css/);
   assert.match(html, /images\/pennant\.svg/);
@@ -126,4 +127,64 @@ test("public cards use the Season 3 shell and only render escaped public content
   assert.match(html, /From \$25\.00/);
   assert.match(html, /foo=1&amp;bar=2/);
   assert.doesNotMatch(html, /Never public|javascript:bad-image|invalid\.example|<b>|background-image:url/);
+});
+
+for (const [projectId, origin] of [
+  ["tailgatetime-prod", "https://tailgate-time.com"],
+  ["lot-legends", "https://lot-legends.web.app"],
+  ["demo-tailgatetime", "https://lot-legends.web.app"]
+]) {
+  test(`host sitemap, SEO and share URLs agree for ${projectId}`, () => {
+    const canonical = `${origin}/hosts/example-host`;
+    const xml = _test.renderHostSitemapXml([
+      "example-host", "", "example-host", undefined, "bad/slug", "<loc>malformed</loc>"
+    ], projectId);
+    assert.deepEqual([...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]), [canonical]);
+    const html = _test.renderHtml({
+      profile: { slug: "example-host", displayName: "Example Host" },
+      upcomingTailgates: []
+    }, projectId);
+    assert.ok(html.includes(`<link rel="canonical" href="${canonical}">`));
+    assert.ok(html.includes(`<meta property="og:url" content="${canonical}">`));
+    assert.ok(html.includes(`<meta property="og:image" content="${origin}/images/lot-at-sunset.jpg">`));
+    const schema = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+    const share = JSON.parse(html.match(/const shareData = (.*?);/)[1]);
+    assert.equal(schema.url, canonical);
+    assert.equal(share.url, canonical);
+    const other = projectId === "tailgatetime-prod" ? "lot-legends.web.app" : "tailgate-time.com";
+    assert.ok(!html.includes(other));
+    assert.ok(!xml.includes(other));
+  });
+}
+
+test("request hosts cannot change cached links, the sitemap or a renamed host redirect", async (t) => {
+  const db = getFirestore();
+  const profile = { enabled: true, slug: "new-host", displayName: "Home Fans" };
+  const claim = { hostId: "owner", canonicalSlug: profile.slug };
+  t.mock.method(db, "doc", (path) => ({
+    get: async () => ({ exists: true, data: () => path.startsWith("hostSlugClaims/") ? claim : profile })
+  }));
+  t.mock.method(db, "collection", (name) => ({
+    where(field, op, value) {
+      if (name === "hostProfiles") assert.deepEqual([field, op, value], ["enabled", "==", true]);
+      return { get: async () => ({ docs: name === "hostProfiles" ? [{ data: () => profile }] : [] }) };
+    }
+  }));
+  const headers = { host: "arbitrary.example", "x-forwarded-host": "tailgate-time.com.arbitrary.example" };
+  const request = { path: "/hosts/new-host", headers, get: name => headers[name] };
+  const response = {
+    status(status) { assert.equal(status, 200); return this; },
+    set() { return this; },
+    send(body) { this.body = body; },
+    redirect(status, url) { this.redirected = { status, url }; }
+  };
+  const url = _test.hostPageUrl(profile.slug);
+  await renderHostPage(request, response);
+  assert.ok(response.body.includes(`rel="canonical" href="${url}"`));
+  assert.doesNotMatch(response.body, /arbitrary\.example/);
+  await renderHostSitemap(request, response);
+  assert.ok(response.body.includes(`<loc>${url}</loc>`));
+  assert.doesNotMatch(response.body, /arbitrary\.example/);
+  await renderHostPage({ ...request, path: "/hosts/old-host" }, response);
+  assert.deepEqual(response.redirected, { status: 301, url });
 });

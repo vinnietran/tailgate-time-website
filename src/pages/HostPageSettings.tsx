@@ -14,6 +14,7 @@ import {
 import { HostPageView } from "./PublicHostPage";
 import type { PublicHostEvent, HostProfileDraft } from "../types/hostProfile";
 import { getFirstName } from "../utils/format";
+import { SITE_ORIGIN } from "../utils/pageMetadata";
 import { normalizeHostSlug, validateHostSlug } from "../utils/hostSlug";
 
 const EMPTY_DRAFT: HostProfileDraft = {
@@ -60,8 +61,11 @@ export default function HostPageSettings() {
     void trackHostPageEvent("host_page_setup_started", { hostId: user?.uid });
   }, [user?.uid]);
 
-  const origin = typeof window === "undefined" ? "https://tailgatetime.com" : window.location.origin;
-  const publicUrl = `${origin}/hosts/${profile?.slug || "your-host-page"}`;
+  const localPreview = import.meta.env.DEV && typeof window !== "undefined" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+  const origin = localPreview ? window.location.origin :
+    import.meta.env.VITE_FIREBASE_PROJECT_ID === "tailgatetime-prod" ? SITE_ORIGIN : "https://lot-legends.web.app";
+  const publicUrl = `${origin}/hosts/${encodeURIComponent(profile?.slug || "your-host-page")}`;
   const dirty = Boolean(profile && (Object.keys(EMPTY_DRAFT) as (keyof HostProfileDraft)[]).some(
     (key) => JSON.stringify(draft[key] || (key === "galleryImageUrls" ? [] : "")) !== JSON.stringify(profile[key] || (key === "galleryImageUrls" ? [] : ""))
   ));

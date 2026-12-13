@@ -1,3 +1,4 @@
+import { fetchTailgateView } from "../lib/eventViews";
 import { checkoutReturnUrls } from "../utils/checkout";
 import { scheduleTargetUpdate, scheduleTimeRemaining } from "../utils/schedule";
 import { copyInviteDrafts } from "../utils/inviteDrafts";
@@ -894,7 +895,8 @@ function normalizeQuizQuestions(raw: unknown): QuizQuestion[] {
 }
 
 function toPhoneDigits(value: string) {
-  return value.replace(/\D/g, "").slice(0, 10);
+  const digits = value.replace(/\D/g, "");
+  return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits.slice(0, 10);
 }
 
 function formatPhoneInput(value: string) {
@@ -1551,7 +1553,7 @@ export default function TailgateDetails() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { confirm, alert: showDialogAlert } = useDialog();
   const attendeeSectionRef = useRef<HTMLDivElement | null>(null);
   const inviteSectionRef = useRef<HTMLDivElement | null>(null);
@@ -1567,6 +1569,20 @@ export default function TailgateDetails() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const inviteQueryGuestId = useMemo(
+    () => new URLSearchParams(location.search).get("guestId")?.trim() || undefined,
+    [location.search]
+  );
+  const inviteQueryToken = useMemo(
+    () => new URLSearchParams(location.hash.slice(1)).get("token")?.trim() ||
+      new URLSearchParams(location.search).get("token")?.trim() || undefined,
+    [location.hash, location.search]
+  );
+  const loadView = useCallback(() => {
+    if (!id) throw new Error("Missing tailgate id.");
+    return fetchTailgateView({ eventId: id, guestId: inviteQueryGuestId, token: inviteQueryToken });
+  }, [id, inviteQueryGuestId, inviteQueryToken]);
+
   const [detail, setDetail] = useState<TailgateDetail | null>(null);
   const [attendeeFilter, setAttendeeFilter] = useState<AttendeeFilterKey>("All");
   const [rsvpSaving, setRsvpSaving] = useState(false);
@@ -1882,30 +1898,57 @@ export default function TailgateDetails() {
       return;
     }
 
+    setDetail(null);
     setLoading(true);
     setError(null);
-    const eventRef = doc(db, "tailgateEvents", id);
-    const unsubscribe = onSnapshot(
-      eventRef,
-      (snapshot) => {
-        if (!snapshot.exists()) {
-          setDetail(null);
-          setError("Tailgate not found.");
-          setLoading(false);
-          return;
-        }
-        setDetail(toDetailFromFirestore(snapshot.id, snapshot.data() as Record<string, unknown>));
-        setLoading(false);
-      },
-      (snapshotError) => {
-        console.error("Failed to load tailgate details", snapshotError);
-        setError(snapshotError instanceof Error ? snapshotError.message : "Failed to load details.");
-        setLoading(false);
-      }
-    );
+    if (authLoading) return;
+    const firestore = db;
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    let timer: number | undefined;
+    const unavailable = () => {
+      if (!active) return;
+      setDetail(null);
+      setError("Tailgate not found or an invitation is required.");
+      setLoading(false);
+    };
 
-    return () => unsubscribe();
-  }, [id]);
+    const refresh = async () => {
+      try {
+        const { event, canManage } = await loadView();
+        if (!active) return;
+        if (canManage && user?.uid) {
+          // Only the host team needs the complete, live editing document.
+          unsubscribe = onSnapshot(doc(firestore, "tailgateEvents", id), (snapshot) => {
+            if (!active) return;
+            if (!snapshot.exists()) return unavailable();
+            const row = toDetailFromFirestore(id, snapshot.data());
+            if (row.hostId !== user.uid && !row.coHostIds.includes(user.uid)) {
+              unavailable();
+              unsubscribe?.();
+              return;
+            }
+            setDetail(row);
+            setLoading(false);
+          }, unavailable);
+        } else {
+          const row = toDetailFromFirestore(event.id, event);
+          setDetail(row);
+          setLoading(false);
+          // An invitation refresh must not erase a guest's in-progress RSVP.
+          if (row.visibilityType !== "private") timer = window.setTimeout(refresh, 60_000);
+        }
+      } catch {
+        unavailable();
+      }
+    };
+    void refresh();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      unsubscribe?.();
+    };
+  }, [id, authLoading, user?.uid, loadView]);
 
   useEffect(() => {
     setActiveCoverIndex(0);
@@ -2800,7 +2843,7 @@ export default function TailgateDetails() {
   const deferredGuestSearchQuery = useDeferredValue(guestSearchQuery.trim().toLowerCase());
 
   const filteredAttendees = useMemo(() => {
-    if (!detail) return [];
+    if (!detail || !isHostUser) return [];
     return detail.attendees.filter((attendee) => {
       if (attendeeFilter === "All") return attendee.status !== "Host";
       if (attendeeFilter === "Going") return attendee.status === "Attending";
@@ -2808,7 +2851,7 @@ export default function TailgateDetails() {
       if (attendeeFilter === "Not Going") return attendee.status === "Not Attending";
       return true;
     });
-  }, [attendeeFilter, detail]);
+  }, [attendeeFilter, detail, isHostUser]);
   const visibleAttendees = useMemo(() => {
     if (!deferredGuestSearchQuery) return filteredAttendees;
     return filteredAttendees.filter((attendee) => {
@@ -2822,16 +2865,6 @@ export default function TailgateDetails() {
   const attendeeSummaryLabel = `${attendeeCounts.totalHeadcount} guest${
     attendeeCounts.totalHeadcount === 1 ? "" : "s"
   } · ${attendeeCounts.goingHeadcount} going · ${attendeeCounts.pending} pending`;
-  const inviteQueryGuestId = useMemo(() => {
-    const params = new URLSearchParams(location.search);
-    const value = params.get("guestId");
-    return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
-  }, [location.search]);
-  const inviteQueryToken = useMemo(() => {
-    const params = new URLSearchParams(location.search);
-    const value = params.get("token");
-    return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
-  }, [location.search]);
   const rsvpAttendee = useMemo(() => {
     if (!detail) return null;
     if (inviteQueryGuestId) {
@@ -2840,14 +2873,11 @@ export default function TailgateDetails() {
       if (!inviteMatch) {
         return null;
       }
-      if (inviteQueryToken && inviteMatch.token !== inviteQueryToken) {
-        return null;
-      }
       return inviteMatch;
     }
     if (!user?.uid) return null;
     return detail.attendees.find((attendee) => attendee.userId === user.uid) ?? null;
-  }, [detail, inviteQueryGuestId, inviteQueryToken, user?.uid]);
+  }, [detail, inviteQueryGuestId, user?.uid]);
   const loggedInInviteAttendee = useMemo(() => {
     if (!detail || !user?.uid) return null;
     return (
@@ -3171,7 +3201,7 @@ export default function TailgateDetails() {
     detail?.visibilityType === "private" && !isHostUser && status !== "cancelled";
   const showOpenFreeRsvpSection =
     detail?.visibilityType === "open_free" && !isHostUser && status !== "cancelled";
-  const canShowWhosComingSection = detail?.visibilityType === "private";
+  const canShowWhosComingSection = isHostUser && detail?.visibilityType === "private";
   const canManageGuestInvites = isHostUser && detail?.visibilityType === "private";
   const canManageQuiz = isHostUser && detail?.visibilityType === "private";
   const hasSavedQuiz =
@@ -3803,167 +3833,75 @@ export default function TailgateDetails() {
     const useInviteRsvpFlow =
       detail.visibilityType === "private" &&
       Boolean(inviteAttendee?.id) &&
-      (Boolean(user?.uid) || Boolean(inviteAttendee?.token));
-    const canFallbackToDirectUpdate = Boolean(user?.uid);
-
-    if (!useInviteRsvpFlow && !canFallbackToDirectUpdate) {
+      (Boolean(user?.uid) || Boolean(inviteQueryToken));
+    if (!useInviteRsvpFlow || !inviteAttendee) {
       setRsvpError("Sign in or open your invite link to RSVP.");
       return;
     }
-    if (userRsvpStatus === nextStatus && !useInviteRsvpFlow) return;
 
-    const eventRef = doc(db, "tailgateEvents", id);
     setRsvpSaving(true);
     setRsvpPendingChoice(nextStatus);
     setRsvpError(null);
     setRsvpSuccess(null);
 
     try {
-      if (useInviteRsvpFlow && inviteAttendee) {
-        const canSubmitPlusGuests =
-          detail.visibilityType === "private" &&
-          detail.allowGuestPlusOnInvite === true &&
-          nextStatus === "Attending";
-        const incompleteGuest = invitePlusGuests.find((guest) => {
-          const phoneDigits = toPhoneDigits(guest.phone);
-          return phoneDigits.length > 0 && phoneDigits.length < 10;
-        });
-        if (canSubmitPlusGuests && incompleteGuest) {
-          setRsvpError("Enter a full 10-digit phone number for each guest contact.");
-          return;
-        }
-
-        const totalGuestsRequested = canSubmitPlusGuests
-          ? Math.max(0, Number(inviteGuestCount || "0") || 0)
-          : 0;
-        const payloadGuests = canSubmitPlusGuests
-          ? invitePlusGuests
-              .map((guest) => ({
-                attendeeId: guest.attendeeId,
-                name: guest.name.trim(),
-                phone: formatPhoneInput(guest.phone).trim()
-              }))
-              .filter((guest) => toPhoneDigits(guest.phone).length === 10)
-          : [];
-        const payload: InviteRsvpPayload = {
-          eventId: id,
-          guestId: inviteAttendee.id,
-          token: inviteAttendee.token,
-          rsvpStatus: nextStatus === "Attending" ? "yes" : "no",
-          anonymousGuestCount:
-            canSubmitPlusGuests
-              ? Math.max(totalGuestsRequested - payloadGuests.length, 0)
-              : 0,
-          additionalGuests: payloadGuests
-        };
-
-        if (user?.uid) {
-          if (!firebaseFunctions) {
-            throw new Error("Firebase functions are unavailable.");
-          }
-          const submitInviteRsvp = httpsCallable(firebaseFunctions, "submitInviteRsvp");
-          try {
-            await submitInviteRsvp(payload);
-          } catch (callableError) {
-            if (inviteAttendee.id && inviteAttendee.token && isUnauthenticatedError(callableError)) {
-              await submitInviteRsvpViaHttp(payload);
-            } else {
-              throw callableError;
-            }
-          }
-        } else {
-          await submitInviteRsvpViaHttp(payload);
-        }
-
-        const refreshedSnapshot = await getDoc(eventRef);
-        if (!refreshedSnapshot.exists()) {
-          setRsvpError("Tailgate not found.");
-          return;
-        }
-        const refreshedData = refreshedSnapshot.data() as Record<string, unknown>;
-        setDetail((previous) => {
-          if (!previous) return previous;
-          return {
-            ...previous,
-            attendees: normalizeAttendees(
-              refreshedData.attendees,
-              previous.hostId,
-              previous.hostName
-            )
-          };
-        });
-      } else {
-        const snapshot = await getDoc(eventRef);
-        if (!snapshot.exists()) {
-          setRsvpError("Tailgate not found.");
-          return;
-        }
-
-        const eventData = snapshot.data() as Record<string, unknown>;
-        const attendeesRaw = Array.isArray(eventData.attendees)
-          ? [...eventData.attendees]
-          : [];
-        const attendeeIndex = attendeesRaw.findIndex((entry) => {
-          const attendeeRecord = asRecord(entry);
-          if (!attendeeRecord) return false;
-          const attendeeUserId = firstString(
-            attendeeRecord.userId,
-            attendeeRecord.uid,
-            attendeeRecord.id
-          );
-          return attendeeUserId === user?.uid;
-        });
-
-        const fallbackName = firstString(user?.displayName, user?.email) ?? "Guest";
-
-        if (attendeeIndex >= 0) {
-          const existing = asRecord(attendeesRaw[attendeeIndex]) ?? {};
-          attendeesRaw[attendeeIndex] = {
-            ...existing,
-            id: firstString(existing.id, user?.uid) ?? user?.uid,
-            userId:
-              firstString(existing.userId, existing.uid, existing.id, user?.uid) ??
-              user?.uid,
-            name:
-              firstString(
-                existing.name,
-                existing.displayName,
-                user?.displayName,
-                user?.email
-              ) ?? fallbackName,
-            displayName:
-              firstString(
-                existing.displayName,
-                existing.name,
-                user?.displayName,
-                user?.email
-              ) ?? fallbackName,
-            status: nextStatus
-          };
-        } else if (user?.uid) {
-          attendeesRaw.push({
-            id: user.uid,
-            userId: user.uid,
-            name: fallbackName,
-            displayName: fallbackName,
-            status: nextStatus
-          });
-        }
-
-        await updateDoc(eventRef, { attendees: attendeesRaw });
-        setDetail((previous) => {
-          if (!previous) return previous;
-          return {
-            ...previous,
-            attendees: normalizeAttendees(
-              attendeesRaw,
-              previous.hostId,
-              previous.hostName
-            )
-          };
-        });
+      const canSubmitPlusGuests =
+        detail.visibilityType === "private" &&
+        detail.allowGuestPlusOnInvite === true &&
+        nextStatus === "Attending";
+      const incompleteGuest = invitePlusGuests.find((guest) => {
+        const phoneDigits = toPhoneDigits(guest.phone);
+        return phoneDigits.length > 0 && phoneDigits.length < 10;
+      });
+      if (canSubmitPlusGuests && incompleteGuest) {
+        setRsvpError("Enter a full 10-digit phone number for each guest contact.");
+        return;
       }
 
+      const totalGuestsRequested = canSubmitPlusGuests
+        ? Math.max(0, Number(inviteGuestCount || "0") || 0)
+        : 0;
+      const payloadGuests = canSubmitPlusGuests
+        ? invitePlusGuests
+            .map((guest) => ({
+              attendeeId: guest.attendeeId,
+              name: guest.name.trim(),
+              phone: formatPhoneInput(guest.phone).trim()
+            }))
+            .filter((guest) => toPhoneDigits(guest.phone).length === 10)
+        : [];
+      const payload: InviteRsvpPayload = {
+        eventId: id,
+        guestId: inviteAttendee.id,
+        token: inviteQueryToken,
+        rsvpStatus: nextStatus === "Attending" ? "yes" : "no",
+        anonymousGuestCount:
+          canSubmitPlusGuests
+            ? Math.max(totalGuestsRequested - payloadGuests.length, 0)
+            : 0,
+        additionalGuests: payloadGuests
+      };
+
+      if (user?.uid) {
+        if (!firebaseFunctions) {
+          throw new Error("Firebase functions are unavailable.");
+        }
+        const submitInviteRsvp = httpsCallable(firebaseFunctions, "submitInviteRsvp");
+        try {
+          await submitInviteRsvp(payload);
+        } catch (callableError) {
+          if (inviteAttendee.id && inviteQueryToken && isUnauthenticatedError(callableError)) {
+            await submitInviteRsvpViaHttp(payload);
+          } else {
+            throw callableError;
+          }
+        }
+      } else {
+        await submitInviteRsvpViaHttp(payload);
+      }
+
+      const { event } = await loadView();
+      setDetail(toDetailFromFirestore(event.id, event));
       setRsvpDraftChoice(nextStatus);
       setRsvpSuccess(nextStatus === "Attending" ? "RSVP updated to Going." : "RSVP updated to Not Going.");
     } catch (rsvpUpdateError) {
@@ -4030,21 +3968,8 @@ export default function TailgateDetails() {
         anonymousGuestCount: plusGuestCount
       });
 
-      const refreshedSnapshot = await getDoc(doc(db, "tailgateEvents", id));
-      if (refreshedSnapshot.exists()) {
-        const refreshedData = refreshedSnapshot.data() as Record<string, unknown>;
-        setDetail((previous) => {
-          if (!previous) return previous;
-          return {
-            ...previous,
-            attendees: normalizeAttendees(
-              refreshedData.attendees,
-              previous.hostId,
-              previous.hostName
-            )
-          };
-        });
-      }
+      const { event } = await loadView();
+      setDetail(toDetailFromFirestore(event.id, event));
 
       setRsvpSuccess(isOpenFreeUserGoing ? "Your group size was updated." : "You're on the list.");
     } catch (error) {

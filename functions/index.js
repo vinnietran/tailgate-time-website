@@ -7,7 +7,7 @@ const {
   recordPaidTailgateAnalyticsEvent
 } = require("./paid-tailgate-analytics");
 
-initializeApp();
+const app = initializeApp();
 const db = getFirestore();
 const REGION = "us-central1";
 const PUBLIC_VISIBILITIES = new Set(["open_free", "open_paid"]);
@@ -341,14 +341,26 @@ function formatDate(value, timeZone) {
   }).format(new Date(value));
 }
 
-function renderHtml(page, origin) {
+// Hosting aliases and direct function requests must use the same public URLs.
+// Never derive cached metadata or redirects from Host or X-Forwarded-Host.
+function hostOrigin(projectId = firstString(
+  app.options.projectId, process.env.GCLOUD_PROJECT, process.env.GOOGLE_CLOUD_PROJECT
+)) {
+  return projectId === "tailgatetime-prod" ? "https://tailgate-time.com" : "https://lot-legends.web.app";
+}
+
+function hostPageUrl(slug, projectId) {
+  return `${hostOrigin(projectId)}/hosts/${encodeURIComponent(slug)}`;
+}
+
+function renderHtml(page, projectId) {
   const { profile } = page;
   const upcomingTailgates = page.upcomingTailgates.filter(eventVisibility);
-  const canonical = `${origin}/hosts/${encodeURIComponent(profile.slug)}`;
+  const canonical = hostPageUrl(profile.slug, projectId);
   const description = (profile.description || `Find upcoming tailgates hosted by ${profile.displayName} on TailgateTime. View events, tickets, locations, and more.`).replace(/\s+/g, " ").slice(0, 160);
   const cover = safeUrl(profile.coverImageUrl);
   const logo = safeUrl(profile.logoUrl);
-  const image = new URL(cover || logo || "/images/lot-at-sunset.jpg", origin).href;
+  const image = new URL(cover || logo || "/images/lot-at-sunset.jpg", canonical).href;
   const gallery = safeUrlArray(profile.galleryImageUrls).map(
     (url, index) => `<img src="${escapeHtml(url)}" alt="${escapeHtml(profile.displayName)} gallery image ${index + 1}" loading="lazy">`
   ).join("");
@@ -487,10 +499,8 @@ exports.renderHostPage = onRequest({ region: REGION }, async (request, response)
     response.status(404).set("Cache-Control", "public, max-age=60").send("Host page not found.");
     return;
   }
-  const forwardedHost = firstString(request.get("x-forwarded-host"), request.get("host")) || "tailgatetime.com";
-  const origin = `https://${forwardedHost.replace(/[^a-zA-Z0-9.:-]/g, "")}`;
   if (page.canonicalSlug !== slug) {
-    response.redirect(301, `${origin}/hosts/${encodeURIComponent(page.canonicalSlug)}`);
+    response.redirect(301, hostPageUrl(page.canonicalSlug));
     return;
   }
   response.status(200).set({
@@ -499,13 +509,24 @@ exports.renderHostPage = onRequest({ region: REGION }, async (request, response)
     "Cache-Control": "public, max-age=0, s-maxage=60, must-revalidate",
     "Content-Type": "text/html; charset=utf-8",
     "X-Robots-Tag": "index, follow"
-  }).send(renderHtml(page, origin));
+  }).send(renderHtml(page));
 });
+
+function renderHostSitemapXml(slugs, projectId) {
+  const urls = [...new Set(slugs)]
+    .filter((slug) => typeof slug === "string" && slug && slug === normalizeSlug(slug))
+    .map((slug) => `<url><loc>${escapeHtml(hostPageUrl(slug, projectId))}</loc></url>`)
+    .join("");
+  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`;
+}
 
 exports.renderHostSitemap = onRequest({ region: REGION }, async (_request, response) => {
   const profiles = await db.collection("hostProfiles").where("enabled", "==", true).get();
-  const urls = profiles.docs.map((doc) => firstString(doc.data().slug)).filter(Boolean).map((slug) => `<url><loc>https://tailgatetime.com/hosts/${escapeHtml(slug)}</loc></url>`).join("");
-  response.status(200).set({ "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600, s-maxage=21600" }).send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
+  const slugs = profiles.docs.map((doc) => firstString(doc.data().slug));
+  response.status(200).set({
+    "Content-Type": "application/xml; charset=utf-8",
+    "Cache-Control": "public, max-age=3600, s-maxage=21600"
+  }).send(renderHostSitemapXml(slugs));
 });
 
 exports.recordPaidTailgateAnalyticsEvent = onCall({ region: REGION }, async (request) => {
@@ -540,6 +561,8 @@ module.exports._test = {
   normalizeEvent,
   eventStart,
   requireAuth,
+  hostPageUrl,
+  renderHostSitemapXml,
   renderHtml,
   paidTailgateAnalytics: require("./paid-tailgate-analytics")
 };
@@ -565,3 +588,5 @@ exports.resolveEventTimeZone = onCall(
     }
   }
 );
+
+Object.assign(exports, require("./event-views").install(db, eventVisibility));
