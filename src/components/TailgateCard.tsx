@@ -1,4 +1,5 @@
-import { useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { TailgateEvent } from "../types";
 import { formatCurrencyFromCents, formatDateTimeRange } from "../utils/format";
 import {
@@ -8,7 +9,7 @@ import {
   getEventStatus,
   getVisibilityLabel
 } from "../utils/tailgate";
-import { IconCalendar, IconExternal, IconLocation } from "./Icons";
+import { IconCalendar, IconCopy, IconLocation } from "./Icons";
 
 export default function TailgateCard({
   event,
@@ -19,7 +20,16 @@ export default function TailgateCard({
   isHost?: boolean;
   hostLabel?: string;
 }) {
-  const navigate = useNavigate();
+  const [copyStatus, setCopyStatus] = useState("");
+  const detailsPath = `/tailgates/${event.id}`;
+  const copyShareLink = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${detailsPath}`);
+      setCopyStatus("Link copied");
+    } catch {
+      setCopyStatus("Couldn’t copy the link. Open the event and copy its address.");
+    }
+  };
   const status = getEventStatus(event);
   const visibilityLabel = getVisibilityLabel(event.visibilityType);
   const pricingSummary = buildTailgatePricingSummary(event);
@@ -46,141 +56,52 @@ export default function TailgateCard({
     (event.visibilityType === "open_free" || event.visibilityType === "open_paid");
 
   return (
-    <article
-      className={`tailgate-card${status === "cancelled" ? " is-cancelled" : ""}`}
-      role="button"
-      tabIndex={0}
-      onClick={() => navigate(`/tailgates/${event.id}`)}
-      onKeyDown={(eventKey) => {
-        if (eventKey.key === "Enter") {
-          navigate(`/tailgates/${event.id}`);
-        }
-      }}
-    >
-      <div className="tailgate-card-header">
-        <div>
-          <h3>{event.name}</h3>
-          <div className="chip-row">
-            {isHost === true ? <span className="chip chip-live">{hostLabel}</span> : null}
-            {showPaidOutChip ? <span className="chip chip-payout">Paid out</span> : null}
-            <span className="chip chip-outline">{visibilityLabel}</span>
-            <span className={`chip chip-status chip-${status}`}>{statusLabel}</span>
-          </div>
-        </div>
-        <div className="card-actions">
-          {showEdit && (
-            <button
-              className="outline-button"
-              onClick={(e) => {
-                e.stopPropagation();
-                navigate(`/tailgates/${event.id}/edit`);
-              }}
-            >
-              Edit
-            </button>
+    <article className="host-event">
+      <div className="host-event-heading">
+        <span>{isHost ? hostLabel : "Attending"}</span>
+        <span>{visibilityLabel}</span>
+        <span className={status === "cancelled" ? "host-cancelled" : undefined}>{statusLabel}</span>
+        {showPaidOutChip ? <span>Paid out</span> : null}
+      </div>
+      <h3><Link to={detailsPath}>{event.name}</Link></h3>
+      <p className="host-meta">
+        <IconCalendar />
+        {formatDateTimeRange(event.startDateTime, event.endDateTime, event.timeZone)}
+      </p>
+      <p className="host-meta">
+        <IconLocation />
+        {event.locationSummary ?? "Location TBD"}
+      </p>
+      {showHostMetrics ? (
+        <div className="host-event-totals">
+          {isPaid ? (
+            <>
+              <strong>{event.ticketsSold ?? 0} / {event.capacity ?? "—"} sold · {ticketPricingLabel}</strong>
+              {event.payoutStatus === "sent"
+                ? "Payout sent"
+                : `${formatCurrencyFromCents(payout.payout)} estimated host payout`}
+            </>
+          ) : (
+            <>
+              <strong>{event.rsvpsConfirmed ?? 0} confirmed · {event.rsvpsPending ?? 0} pending</strong>
+              {event.capacity ? `${event.capacity} max guests` : "No capacity limit"}
+            </>
           )}
-          <button
-            className="icon-button icon-button-soft"
-            aria-label="Open in app"
-            onClick={(e) => {
-              e.stopPropagation();
-              navigate(`/tailgates/${event.id}`);
-            }}
-          >
-            <IconExternal />
-          </button>
         </div>
-      </div>
-
-      <div className={`tailgate-card-body${showHostMetrics ? "" : " tailgate-card-body-single"}`}>
-        <div className="card-left">
-          <div className="meta-row">
-            <IconCalendar />
-            <span>{formatDateTimeRange(event.startDateTime, event.endDateTime, event.timeZone)}</span>
-          </div>
-          <div className="meta-row">
-            <IconLocation />
-            <span>{event.locationSummary ?? "Location TBD"}</span>
-          </div>
-          <p className="meta-muted">
-            {event.visibilityType === "private" ? "Invite-only" : "Publicly discoverable"}
-          </p>
-        </div>
-
-        {showHostMetrics ? (
-          <div className="card-right">
-            {isPaid ? (
-              <div className="info-block">
-                <p className="info-label">Tickets</p>
-                <p className="info-value">
-                  {event.ticketsSold ?? 0} / {event.capacity ?? "--"} sold
-                </p>
-                <p className="info-meta">{ticketPricingLabel}</p>
-                <p className="info-highlight">
-                  {event.payoutStatus === "sent"
-                    ? "Payout sent"
-                    : `${formatCurrencyFromCents(payout.payout)} host payout (est.)`}
-                </p>
-              </div>
-            ) : (
-              <div className="info-block">
-                <p className="info-label">RSVPs</p>
-                <p className="info-value">
-                  {event.rsvpsConfirmed ?? 0} confirmed / {event.rsvpsPending ?? 0} pending
-                </p>
-                <p className="info-meta">
-                  {event.capacity ? `${event.capacity} max guests` : "No capacity limit"}
-                </p>
-                <p className="info-highlight">Guests feel the hype.</p>
-              </div>
-            )}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="tailgate-card-footer">
-        <button
-          className="link-button card-link-button"
-          onClick={(e) => {
-            e.stopPropagation();
-            navigate(`/tailgates/${event.id}`);
-          }}
-        >
-          View details
-        </button>
-        {showCheckIn ? (
-          <button
-            className="link-button card-link-button"
-            onClick={(e) => {
-              e.stopPropagation();
-              navigate(`/tailgates/${event.id}/checkin`);
-            }}
-          >
-            Open check-in
-          </button>
-        ) : null}
-        {showPromotion ? (
-          <button
-            className="link-button card-link-button"
-            onClick={(e) => {
-              e.stopPropagation();
-              navigate(`/tailgates/${event.id}/promote`);
-            }}
-          >
-            Share event
-          </button>
-        ) : null}
-        <button
-          className="link-button card-link-button"
-          onClick={(e) => {
-            e.stopPropagation();
-            const shareUrl = `${window.location.origin}/tailgates/${event.id}`;
-            navigator.clipboard?.writeText(shareUrl);
-          }}
-        >
-          Copy share link
+      ) : null}
+      <div className="host-event-actions">
+        <Link to={detailsPath}>View details</Link>
+        {showEdit && <Link to={`${detailsPath}/edit`}>Edit</Link>}
+        {showCheckIn && <Link to={`${detailsPath}/checkin`}>Open check-in</Link>}
+        {showPromotion && <Link to={`${detailsPath}/promote`}>Share event</Link>}
+        {showEdit && event.visibilityType === "private" && (
+          <Link to={`${detailsPath}?panel=invite`}>Invite guests</Link>
+        )}
+        <button type="button" onClick={copyShareLink} aria-label="Copy share link" title="Copy share link">
+          <IconCopy />
         </button>
       </div>
+      {copyStatus && <p role="status">{copyStatus}</p>}
     </article>
   );
 }

@@ -1,12 +1,16 @@
-import { formatDateTimeRange } from "../utils/format";
+import { formatDateTime, formatDateTimeRange } from "../utils/format";
 import { validTimeZone } from "../utils/eventTimeZone";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { collection, onSnapshot } from "firebase/firestore";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { getBlob, getDownloadURL, ref } from "firebase/storage";
-import { useLocation, useNavigate } from "react-router-dom";
-import tailgateTimeLogo from "../../ttnobg.png";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import AppShell from "../components/AppShell";
-import { IconCalendar, IconLocation, IconUser } from "../components/Icons";
+import { publicVisibility } from "../utils/publicVisibility";
+import { FavoritesSheet, useFavorites, words, type Favorites } from "../features/discover/Favorites";
+import { FilterSheet, defaults, matchesFilters, type Filters } from "../features/discover/Filters";
+import { HostProfile, initials } from "../features/discover/HostProfile";
+import { FindIcon } from "../features/discover/Sheet";
+import { IconCompass, IconLocation, IconSpark } from "../components/Icons";
 import { PublicTopNav } from "../components/PublicTopNav";
 import SiteFooter from "../components/SiteFooter";
 import { mockTailgates } from "../data/mockTailgates";
@@ -27,8 +31,7 @@ import {
 
 type ViewMode = "list" | "map";
 type MapPanelMode = "results" | "details";
-type DiscoverDateFilter = "all" | "today" | "tomorrow" | "weekend" | "next7" | "custom";
-type DiscoverPriceFilter = "all" | "free" | "paid";
+type Scope = "Explore" | "For you" | "Saved";
 
 type LatLng = {
   lat: number;
@@ -39,6 +42,9 @@ type DiscoverTailgateRecord = {
   id: string;
   eventName: string;
   hostName?: string;
+  hostId?: string;
+  teamName?: string;
+  stadiumName?: string;
   timeZone?: string;
   startDateTime: Date | null;
   endDateTime?: Date | null;
@@ -60,30 +66,18 @@ type DiscoverTailgateRecord = {
 type DiscoverTailgate = DiscoverTailgateRecord & {
   distanceMiles?: number;
   distanceLabel?: string;
+  reason?: string;
 };
 
 const DEFAULT_RADIUS_MILES = 50;
 const EARTH_RADIUS_MILES = 3958.8;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
-const DISCOVER_DATE_FILTERS: Array<{ value: DiscoverDateFilter; label: string }> = [
-  { value: "all", label: "Any date" },
-  { value: "today", label: "Today" },
-  { value: "tomorrow", label: "Tomorrow" },
-  { value: "weekend", label: "This weekend" },
-  { value: "next7", label: "Next 7 days" },
-  { value: "custom", label: "Custom" }
-];
-const DISCOVER_PRICE_FILTERS: Array<{ value: DiscoverPriceFilter; label: string }> = [
-  { value: "all", label: "All" },
-  { value: "free", label: "Free" },
-  { value: "paid", label: "Paid" }
-];
-const MAPS_API_KEY = (
+const MAPS_API_KEY = !db ? "" : (
   import.meta.env.MAPS_API_KEY ??
   import.meta.env.VITE_MAPS_API_KEY ??
   ""
 ).trim();
-const DEFAULT_TAILGATE_COVER_IMAGE = tailgateTimeLogo;
+const DEFAULT_TAILGATE_COVER_IMAGE = "/images/discover-community.jpg";
 const MAX_DISCOVER_LOCATION_LABEL_LENGTH = 160;
 const MAX_DISCOVER_HOST_QUERY_LENGTH = 120;
 
@@ -251,29 +245,6 @@ function normalizeDate(value: unknown): Date | null {
   return null;
 }
 
-function resolveVisibilityType(data: Record<string, unknown>) {
-  const raw = String(data.visibilityType ?? "").toLowerCase();
-  if (raw === "open_free" || raw === "open_paid") return raw;
-
-  if (raw === "private" || data.isPrivate === true) return "private";
-
-  const ticketPriceCents =
-    coerceNumber(data.ticketPriceCents) ??
-    coerceNumber(data.priceCents) ??
-    coerceNumber(data.ticketPrice);
-
-  if ((ticketPriceCents ?? 0) > 0) return "open_paid";
-  return "open_free";
-}
-
-function isCancelledEvent(data: Record<string, unknown>) {
-  const status = firstString(data.status, data.eventStatus)?.toLowerCase();
-  if (status === "cancelled" || status === "canceled") {
-    return true;
-  }
-  return Boolean(data.cancelledAt);
-}
-
 function resolveLocationSummary(data: Record<string, unknown>) {
   const combined = resolveLocationLabel(data.location);
   if (combined) return combined;
@@ -321,89 +292,6 @@ function resolveHostName(data: Record<string, unknown>) {
     hostProfile?.displayName,
     hostProfile?.name
   );
-}
-
-function startOfLocalDay(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-function addLocalDays(date: Date, days: number) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-}
-
-function parseDateInput(value: string) {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-
-  const [year, month, day] = trimmed.split("-").map(Number);
-  if (!year || !month || !day) return null;
-
-  const parsed = new Date(year, month - 1, day);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-function isEndDateBeforeStartDate(startDate: string, endDate: string) {
-  const parsedStart = parseDateInput(startDate);
-  const parsedEnd = parseDateInput(endDate);
-  if (!parsedStart || !parsedEnd) return false;
-  return parsedEnd.getTime() < parsedStart.getTime();
-}
-
-function getWeekendRange(now: Date) {
-  const today = startOfLocalDay(now);
-  const dayOfWeek = today.getDay();
-
-  if (dayOfWeek === 0) {
-    return { start: today, end: addLocalDays(today, 1) };
-  }
-  if (dayOfWeek === 6) {
-    return { start: today, end: addLocalDays(today, 2) };
-  }
-
-  const daysUntilSaturday = 6 - dayOfWeek;
-  const start = addLocalDays(today, daysUntilSaturday);
-  return { start, end: addLocalDays(start, 2) };
-}
-
-function matchesDateFilter(
-  item: DiscoverTailgateRecord,
-  filter: DiscoverDateFilter,
-  now: Date,
-  customStartDate = "",
-  customEndDate = ""
-) {
-  const startTime = item.startDateTime?.getTime();
-  if (typeof startTime !== "number" || Number.isNaN(startTime)) return false;
-
-  const today = startOfLocalDay(now);
-  let range: { start: Date; end: Date } | null = null;
-
-  if (filter === "custom") {
-    const parsedStart = parseDateInput(customStartDate);
-    const parsedEnd = parseDateInput(customEndDate);
-    if (!parsedStart && !parsedEnd) return true;
-    if (isEndDateBeforeStartDate(customStartDate, customEndDate)) return false;
-
-    if (parsedStart && startTime < startOfLocalDay(parsedStart).getTime()) {
-      return false;
-    }
-    if (parsedEnd && startTime >= addLocalDays(startOfLocalDay(parsedEnd), 1).getTime()) {
-      return false;
-    }
-    return true;
-  } else if (filter === "today") {
-    range = { start: today, end: addLocalDays(today, 1) };
-  } else if (filter === "tomorrow") {
-    const tomorrow = addLocalDays(today, 1);
-    range = { start: tomorrow, end: addLocalDays(tomorrow, 1) };
-  } else if (filter === "weekend") {
-    range = getWeekendRange(now);
-  } else if (filter === "next7") {
-    range = { start: now, end: new Date(now.getTime() + 7 * DAY_IN_MS) };
-  }
-
-  if (!range) return true;
-  return startTime >= range.start.getTime() && startTime < range.end.getTime();
 }
 
 function resolveDescription(data: Record<string, unknown>) {
@@ -639,9 +527,8 @@ function toDiscoverTailgateRecord(
   id: string,
   data: Record<string, unknown>
 ): DiscoverTailgateRecord | null {
-  const visibilityType = resolveVisibilityType(data);
-  if (visibilityType === "private") return null;
-  if (isCancelledEvent(data)) return null;
+  const visibilityType = publicVisibility(data);
+  if (!visibilityType) return null;
 
   const startDateTime =
     normalizeDate(data.dateTime) ??
@@ -649,7 +536,7 @@ function toDiscoverTailgateRecord(
     normalizeDate(data.startAt) ??
     normalizeDate(data.eventDateTime) ??
     normalizeDate(data.eventDate) ??
-    normalizeDate(data.createdAt);
+    normalizeDate(data.startsAt);
   const endDateTime =
     normalizeDate(data.endDateTime) ??
     normalizeDate(data.endAt) ??
@@ -683,6 +570,12 @@ function toDiscoverTailgateRecord(
     id,
     eventName: firstString(data.eventName, data.name, data.title) ?? "Untitled Tailgate",
     hostName: resolveHostName(data),
+    hostId: firstString(data.hostId, data.hostUserId, data.createdByUid, data.ownerId),
+    teamName: data.teamName !== undefined ? firstString(data.teamName) :
+      firstString(data.team, firstStringFromArray(data.teams), firstStringFromArray(data.teamNames),
+        data.teamLabel, data.teamsLabel, data.matchup, data.matchUp, data.homeTeam, data.awayTeam),
+    stadiumName: data.stadiumName !== undefined ? firstString(data.stadiumName) :
+      firstString(data.stadium, data.venueName, data.venue),
     startDateTime,
     endDateTime,
     timeZone: validTimeZone(data.timeZone),
@@ -750,10 +643,15 @@ function fromMockTailgates(): DiscoverTailgateRecord[] {
         id: item.id,
         eventName: item.name,
         hostName: resolveHostName(mockData) ?? "Demo Host",
+        hostId: item.hostUserId,
+        teamName: item.id === "tg-002" ? "Panthers" : "Steelers",
+        stadiumName: "Acrisure Stadium",
         timeZone: item.timeZone,
         startDateTime: item.startDateTime,
         visibilityType,
-        coverImageUrl: item.coverImageUrl ?? DEFAULT_TAILGATE_COVER_IMAGE,
+        coverImageUrl: item.coverImageUrl ?? (item.id === "tg-001"
+          ? "/images/events_experience/img_3-960.jpeg"
+          : item.id === "tg-004" ? "/images/lot-at-sunset.jpg" : DEFAULT_TAILGATE_COVER_IMAGE),
         locationSummary: item.locationSummary,
         coords: MOCK_COORDS[index % MOCK_COORDS.length],
         priceCents: item.ticketPriceCents,
@@ -809,12 +707,39 @@ function formatTicketSalesCountdown(item: DiscoverTailgate): string | null {
   if (msLeft <= 0) return "SALES CLOSED";
 
   const daysLeft = Math.ceil(msLeft / DAY_IN_MS);
-  return `${daysLeft} ${daysLeft === 1 ? "DAY" : "DAYS"} LEFT TO BUY`;
+  return `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left to buy`;
 }
 
-function markerColor(item: DiscoverTailgate, selected: boolean) {
-  if (selected) return "#ffd86f";
-  return item.visibilityType === "open_paid" ? "#ffd86f" : "#4fd1c5";
+function availability(item: DiscoverTailgateRecord) {
+  if (item.isSoldOut) return "Sold out";
+  if (item.visibilityType === "open_free") return "Open RSVP";
+  return item.capacity == null ? "Tickets" : (item.capacity - item.confirmedAttendanceCount) + " left";
+}
+
+function markerImage(item: DiscoverTailgateRecord, selected: boolean) {
+  const fill = selected ? "#ffcc62" : item.isSoldOut ? "#ffffff" :
+    item.visibilityType === "open_free" ? "#006b60" : "#0b2b3d";
+  const ink = selected ? "#0b2b3d" : item.isSoldOut ? "#a11f31" : "#ffffff";
+  const price = item.priceLabel.replace(" per person", "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="106" height="60">
+    <path fill="${fill}" stroke="white" stroke-width="2" d="M14 2h78q12 0 12 12v23q0 12-12 12H61l-8 8-8-8H14Q2 49 2 37V14Q2 2 14 2Z"/>
+    <g font-family="sans-serif" fill="${ink}" text-anchor="middle">
+      <text x="53" y="23" font-weight="bold" font-size="14">${price}</text>
+      <text x="53" y="39" font-size="12">${availability(item)}</text>
+    </g></svg>`;
+  return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+}
+
+function preferenceMatch(item: DiscoverTailgateRecord, favorites: Favorites) {
+  const contains = (value: string, name: string) => (" " + value + " ").includes(" " + words(name) + " ");
+  const locations = [item.stadiumName, item.locationSummary].map(words);
+  const fields = [words(item.teamName), words(item.eventName), words(item.description), ...locations];
+  const team = favorites.teams.find(name => fields.some(field => contains(field, name)));
+  if (team) return team;
+  const {coords} = item;
+  return favorites.places.find(place => coords
+    ? haversineMiles(coords, place) <= 25
+    : locations.some(field => contains(field, place.label.split(",")[0])))?.label;
 }
 
 function isDefaultTailgateCoverImage(url: string) {
@@ -894,26 +819,16 @@ function DiscoverGoogleMap({
     markersRef.current.forEach((marker) => marker.setMap(null));
     markersRef.current = [];
 
-    pins.forEach((item, index) => {
+    pins.forEach((item) => {
       const selected = item.id === selectedId;
       const marker = new maps.Marker({
         map: mapRef.current,
         position: item.coords,
-        title: item.eventName,
+        title: [item.eventName, item.priceLabel, availability(item)].join(" · "),
         zIndex: selected ? 100 : 10,
-        label: {
-          text: String(index + 1),
-          color: "#13233a",
-          fontWeight: "700",
-          fontSize: "11px"
-        },
         icon: {
-          path: maps.SymbolPath.CIRCLE,
-          scale: selected ? 15 : 11,
-          fillColor: markerColor(item, selected),
-          fillOpacity: 1,
-          strokeColor: "#ffffff",
-          strokeWeight: selected ? 2.3 : 2
+          url: markerImage(item, selected),
+          anchor: new maps.Point(53, 57)
         }
       });
 
@@ -963,7 +878,7 @@ function DiscoverGoogleMap({
         <div className="discover-empty-state">
           <p className="discover-empty-title">Map could not load.</p>
           <p className="discover-empty-subtitle">
-            Verify `MAPS_API_KEY`, referrer restrictions, and enabled Google Maps APIs.
+            Switch to List to browse all tailgates.
           </p>
         </div>
       </div>
@@ -984,6 +899,9 @@ async function geocodeLocationQuery(
   query: string,
   mapsApiKey?: string
 ): Promise<{ lat: number; lng: number; label: string } | null> {
+  if (!db && /^(pittsburgh(,? pa)?|152\d\d)$/i.test(query)) {
+    return { ...MOCK_COORDS[0], label: "Pittsburgh, PA" };
+  }
   const key = (mapsApiKey ?? "").trim();
   if (!key) return null;
   const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
@@ -1048,6 +966,18 @@ function requestBrowserLocation(): Promise<LatLng | null> {
 
 export default function DiscoverTailgates() {
   const { user } = useAuth();
+  const storageKey = "tailgatetime.discover.v1." + (user ? "user." + user.uid : "guest");
+  return <Discover key={storageKey} storageKey={storageKey} />;
+}
+
+function Discover({storageKey}: {storageKey: string}) {
+  const { user } = useAuth();
+  const {favorites, save, toggleSaved, storageError} = useFavorites(storageKey);
+  const [scope, setScope] = useState<Scope>("Explore");
+  const [sheet, setSheet] = useState<"favorites" | "filters" | {id: string; name: string} | null>(null);
+  const close = () => setSheet(null);
+  const [keyword, setKeyword] = useState("");
+  const locationInput = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const routerLocation = useLocation();
   const urlLocation = useMemo(
@@ -1069,16 +999,11 @@ export default function DiscoverTailgates() {
   const [centerSource, setCenterSource] = useState<"gps" | "manual" | null>(() =>
     urlLocation ? "manual" : null
   );
-  const [locationStatus, setLocationStatus] = useState<"idle" | "denied" | "unsupported">("idle");
-
+  const [placeError, setPlaceError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [searchText, setSearchText] = useState(() => urlLocation?.label ?? "");
-  const [dateFilter, setDateFilter] = useState<DiscoverDateFilter>("all");
-  const [customDateStart, setCustomDateStart] = useState("");
-  const [customDateEnd, setCustomDateEnd] = useState("");
-  const [priceFilter, setPriceFilter] = useState<DiscoverPriceFilter>("all");
-  const [hostSearchText, setHostSearchText] = useState(() => urlHost);
-  const [hideSoldOut, setHideSoldOut] = useState(false);
+  const [filters, setFilters] = useState<Filters>(() => ({...defaults, host: urlHost}));
+  const [showHostInput, setShowHostInput] = useState(!!urlHost);
   const [searchInputFocused, setSearchInputFocused] = useState(false);
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -1093,16 +1018,9 @@ export default function DiscoverTailgates() {
   const [blobCoverImageUrlsByRaw, setBlobCoverImageUrlsByRaw] = useState<
     Record<string, string>
   >({});
-  const [loadedCoverImagesByKey, setLoadedCoverImagesByKey] = useState<Record<string, boolean>>(
-    {}
-  );
   const [coverImageLoadErrorsByRaw, setCoverImageLoadErrorsByRaw] = useState<
     Record<string, string>
   >({});
-  const [recoveringCoverImageByRaw, setRecoveringCoverImageByRaw] = useState<
-    Record<string, boolean>
-  >({});
-
   useEffect(() => {
     if (!urlLocation) return;
 
@@ -1112,11 +1030,12 @@ export default function DiscoverTailgates() {
     setSearchText(urlLocation.label);
     setSelectedId(null);
     setMapPanelMode("results");
-    setError(null);
+    setPlaceError(null);
   }, [urlLocation]);
 
   useEffect(() => {
-    setHostSearchText(urlHost);
+    setFilters(previous => ({...previous, host: urlHost}));
+    if (urlHost) setShowHostInput(true);
     setSelectedId(null);
     setMapPanelMode("results");
   }, [urlHost]);
@@ -1289,9 +1208,10 @@ export default function DiscoverTailgates() {
 
   useEffect(() => {
     if (!db) {
-      setSourceTailgates(fromMockTailgates());
+      const showDemo = import.meta.env.VITE_E2E_MOCK_FIREBASE === "true";
+      setSourceTailgates(showDemo ? fromMockTailgates() : []);
       setLoadingState("idle");
-      setError(null);
+      setError(showDemo ? null : "We couldn’t load open tailgates right now.");
       return;
     }
 
@@ -1299,7 +1219,7 @@ export default function DiscoverTailgates() {
     setError(null);
 
     const unsubscribe = onSnapshot(
-      collection(db, "tailgateEvents"),
+      query(collection(db, "tailgateEvents"), where("visibilityType", "in", ["open_free", "open_paid"])),
       (snapshot) => {
         const items = snapshot.docs
           .map((doc) => toDiscoverTailgateRecord(doc.id, doc.data() as Record<string, unknown>))
@@ -1319,17 +1239,21 @@ export default function DiscoverTailgates() {
     return () => unsubscribe();
   }, [reloadKey]);
 
-  const tailgates = useMemo(() => {
-    const now = new Date();
-    const nowTime = now.getTime();
-    const hostQuery = hostSearchText.trim().toLowerCase();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
-    const enriched: DiscoverTailgate[] = sourceTailgates
+  const upcoming = useMemo(() => {
+    const nowTime = now.getTime();
+
+    return sourceTailgates
       .filter((item) => {
         if (item.visibilityType !== "open_free" && item.visibilityType !== "open_paid") {
           return false;
         }
-        if (!item.startDateTime) return false;
+        if (!item.startDateTime || !Number.isFinite(item.startDateTime.getTime())) return false;
         if (item.startDateTime.getTime() < nowTime) return false;
         if (
           item.visibilityType === "open_paid" &&
@@ -1352,26 +1276,36 @@ export default function DiscoverTailgates() {
         };
       });
 
-    const locationFiltered = center
-      ? enriched.filter(
-          (item) =>
-            Boolean(item.coords) &&
-            typeof item.distanceMiles === "number" &&
-            item.distanceMiles <= DEFAULT_RADIUS_MILES
-        )
-      : enriched;
+  }, [sourceTailgates, center, now]);
 
-    const filtered = locationFiltered.filter((item) => {
-      if (!matchesDateFilter(item, dateFilter, now, customDateStart, customDateEnd)) return false;
-      if (priceFilter === "free" && item.visibilityType !== "open_free") return false;
-      if (priceFilter === "paid" && item.visibilityType !== "open_paid") return false;
-      if (hideSoldOut && item.isSoldOut) return false;
-      if (hostQuery && !item.hostName?.toLowerCase().includes(hostQuery)) return false;
-      return true;
-    });
+  const nearby = useMemo(() => upcoming.filter(item =>
+    !center || (item.distanceMiles != null && item.distanceMiles <= DEFAULT_RADIUS_MILES)
+  ), [upcoming, center]);
 
+  const listings = useMemo(() => {
+    const items: DiscoverTailgate[] = [];
+    const terms = words(keyword).split(" ").filter(Boolean);
+    for (const item of scope === "Explore" ? nearby : upcoming) {
+      if (scope === "Saved" && !favorites.savedIds.includes(item.id)) continue;
+      if (terms.length) {
+        const text = words([item.eventName, item.hostName, item.stadiumName, item.teamName,
+          item.description, item.locationSummary].join(" "));
+        if (!terms.every(term => text.includes(term))) continue;
+      }
+      if (scope === "For you") {
+        if (item.isSoldOut || (user && item.hostId === user.uid)) continue;
+        const reason = preferenceMatch(item, favorites);
+        if (!reason) continue;
+        items.push({...item, reason});
+      } else items.push(item);
+    }
+    return items;
+  }, [favorites, keyword, nearby, scope, upcoming, user]);
+
+  const tailgates = useMemo(() => {
+    const filtered = listings.filter(item => matchesFilters(item, filters, now));
     return filtered.sort((a, b) => {
-      if (center) {
+      if (center && scope === "Explore") {
         const aDistance = a.distanceMiles ?? Number.POSITIVE_INFINITY;
         const bDistance = b.distanceMiles ?? Number.POSITIVE_INFINITY;
         if (aDistance !== bDistance) return aDistance - bDistance;
@@ -1381,16 +1315,7 @@ export default function DiscoverTailgates() {
       const bDate = b.startDateTime?.getTime() ?? Number.POSITIVE_INFINITY;
       return aDate - bDate;
     });
-  }, [
-    center,
-    customDateEnd,
-    customDateStart,
-    dateFilter,
-    hideSoldOut,
-    hostSearchText,
-    priceFilter,
-    sourceTailgates
-  ]);
+  }, [center, filters, listings, now, scope]);
 
   useEffect(
     () => () => {
@@ -1487,17 +1412,11 @@ export default function DiscoverTailgates() {
     }
   }, [viewMode]);
 
-  const trimmedHostSearchText = hostSearchText.trim();
   const activeFilterCount = [
-    dateFilter !== "all",
-    priceFilter !== "all",
-    trimmedHostSearchText.length > 0,
-    hideSoldOut
+    filters.date !== "all", filters.price !== "all", filters.host.trim(), filters.available, filters.radius
   ].filter(Boolean).length;
-  const hasActiveDiscoverFilters = activeFilterCount > 0;
-  const customDateRangeInvalid =
-    dateFilter === "custom" && isEndDateBeforeStartDate(customDateStart, customDateEnd);
-  const customDateRangeErrorId = "discover-custom-date-range-error";
+  const hasFilters = activeFilterCount > 0 || !!keyword.trim();
+
   const updateHostFilterUrl = useCallback(
     (value: string) => {
       const params = new URLSearchParams(routerLocation.search);
@@ -1521,23 +1440,17 @@ export default function DiscoverTailgates() {
     [navigate, routerLocation.pathname, routerLocation.search]
   );
 
-  const updateHostFilter = useCallback(
-    (value: string) => {
-      setHostSearchText(value);
-      updateHostFilterUrl(value);
-    },
-    [updateHostFilterUrl]
-  );
+  function applyFilters(next: Filters) {
+    setFilters(next);
+    if (next.host !== filters.host) updateHostFilterUrl(next.host);
+    close();
+  }
 
-  const clearDiscoverFilters = useCallback(() => {
-    setDateFilter("all");
-    setCustomDateStart("");
-    setCustomDateEnd("");
-    setPriceFilter("all");
-    setHostSearchText("");
-    updateHostFilterUrl("");
-    setHideSoldOut(false);
-  }, [updateHostFilterUrl]);
+  function resetSearch() {
+    setKeyword("");
+    setShowHostInput(false);
+    applyFilters(defaults);
+  }
 
   const hasGoogleMapsKey = MAPS_API_KEY.length > 0;
   const {
@@ -1562,10 +1475,11 @@ export default function DiscoverTailgates() {
     ? `${paidTailgateLink(selectedMapTailgate.id, "map")}&embed=discover-map`
     : null;
 
+  const source = viewMode === "map" ? "map" :
+    searchText.trim() || keyword.trim() || filters.host ? "search" : "discover";
   useEffect(() => {
-    const source = viewMode === "map" ? "map" : searchText.trim() ? "search" : "discover";
     trackPaidTailgateImpressions(tailgates, source);
-  }, [searchText, tailgates, viewMode]);
+  }, [source, tailgates]);
 
   const updateManualLocationUrl = useCallback(
     (coords: LatLng, label: string) => {
@@ -1594,7 +1508,7 @@ export default function DiscoverTailgates() {
     async (place: { placeId: string; description: string }) => {
       const resolved = await resolveLocationSuggestion(place);
       if (!resolved) {
-        setError("Could not find that location. Try another ZIP or city.");
+        setPlaceError("Could not find that location. Try another ZIP or city.");
         return;
       }
 
@@ -1604,7 +1518,7 @@ export default function DiscoverTailgates() {
       setCenterSource("manual");
       updateManualLocationUrl({ lat: resolved.lat, lng: resolved.lng }, resolved.label);
       handleMapSelection(null);
-      setError(null);
+      setPlaceError(null);
       clearLocationSuggestions();
       setSearchInputFocused(false);
     },
@@ -1619,16 +1533,11 @@ export default function DiscoverTailgates() {
   const handleSearchSubmit = useCallback(async () => {
     const query = searchText.trim();
     if (!query) return;
-    if (!hasGoogleMapsKey) {
-      setError("Set MAPS_API_KEY to search locations with Google Maps.");
-      return;
-    }
-
     setSearching(true);
     try {
       const result = await geocodeLocationQuery(query, MAPS_API_KEY);
       if (!result) {
-        setError("Could not find that location. Try another ZIP or city.");
+        setPlaceError("Could not find that location. Try another ZIP or city.");
         return;
       }
 
@@ -1637,27 +1546,42 @@ export default function DiscoverTailgates() {
       setCenterSource("manual");
       updateManualLocationUrl({ lat: result.lat, lng: result.lng }, result.label);
       handleMapSelection(null);
-      setError(null);
+      setPlaceError(null);
       clearLocationSuggestions();
       setSearchInputFocused(false);
     } catch (err) {
       console.error("Discover geocode failed", err);
-      setError("Could not search that location right now.");
+      setPlaceError("Could not search that location right now.");
     } finally {
       setSearching(false);
     }
   }, [
     clearLocationSuggestions,
     handleMapSelection,
-    hasGoogleMapsKey,
     searchText,
     updateManualLocationUrl
   ]);
 
+  const removeLocationQuery = useCallback(() => {
+    const params = new URLSearchParams(routerLocation.search);
+    for (const key of ["lat", "lng", "location"]) params.delete(key);
+    navigate({pathname: routerLocation.pathname, search: params.toString()}, {replace: true});
+  }, [navigate, routerLocation]);
+
+  function clearLocation() {
+    removeLocationQuery();
+    setCenter(null);
+    setCenterSource(null);
+    setCenterLabel(null);
+    setPlaceError(null);
+    setSearchText("");
+    setFilters({...filters, radius: null});
+    handleMapSelection(null);
+  }
+
   const handleUseMyLocation = useCallback(async () => {
     if (!navigator.geolocation) {
-      setLocationStatus("unsupported");
-      setError("Location is not supported in this browser.");
+      setPlaceError("Location is not supported in this browser.");
       return;
     }
 
@@ -1666,20 +1590,20 @@ export default function DiscoverTailgates() {
     setLocating(false);
 
     if (!coords) {
-      setLocationStatus("denied");
-      setError("Location permission is off. Search by ZIP or city instead.");
+      setPlaceError("Location permission is off. Search by ZIP or city instead.");
       return;
     }
 
     setCenter(coords);
     setCenterLabel("Your location");
     setCenterSource("gps");
-    setLocationStatus("idle");
-    setError(null);
+    removeLocationQuery();
+    setSearchText("");
+    setPlaceError(null);
     handleMapSelection(null);
     clearLocationSuggestions();
     setSearchInputFocused(false);
-  }, [clearLocationSuggestions, handleMapSelection]);
+  }, [clearLocationSuggestions, handleMapSelection, removeLocationQuery]);
 
   const handleRetry = useCallback(() => {
     setReloadKey((value) => value + 1);
@@ -1689,30 +1613,10 @@ export default function DiscoverTailgates() {
     navigate("/tailgates/new");
   }, [navigate]);
 
-  const handleOpenDetails = useCallback(
-    (id: string) => {
-      navigate(paidTailgateLink(id, searchText.trim() ? "search" : "discover"));
-    },
-    [navigate, searchText]
-  );
-
   const handleDiscoverCoverImageError = (rawUrl: string, renderedUrl: string) => {
     const normalizedRaw = rawUrl.trim();
-    setRecoveringCoverImageByRaw((previous) => ({
-      ...previous,
-      [rawUrl]: true,
-      [normalizedRaw]: true
-    }));
-
     void (async () => {
       const recovered = await createCoverBlobFallback(rawUrl);
-      setRecoveringCoverImageByRaw((previous) => {
-        const next = { ...previous };
-        delete next[rawUrl];
-        delete next[normalizedRaw];
-        return next;
-      });
-
       if (recovered) {
         setCoverImageLoadErrorsByRaw((previous) => {
           const next = { ...previous };
@@ -1741,545 +1645,244 @@ export default function DiscoverTailgates() {
       ? "Loading..."
       : `${tailgates.length} tailgate${tailgates.length === 1 ? "" : "s"}`;
 
-  const renderEmptyState = () => {
-    if (error) {
-      return (
-        <div className="discover-empty-state">
-          <p className="discover-empty-title">{error}</p>
-          <button className="primary-button" type="button" onClick={handleRetry}>
-            Retry
-          </button>
-        </div>
-      );
-    }
+  const onboarding = scope === "For you" && !favorites.places.length && !favorites.teams.length;
+  const visibleMap = viewMode === "map" && hasGoogleMapsKey && mapPins.length > 0;
+  const explore = () => { resetSearch(); setScope("Explore"); };
 
-    if (customDateRangeInvalid) {
-      return (
-        <div className="discover-empty-state">
-          <p className="discover-empty-title">Check the custom date range.</p>
-          <p className="discover-empty-subtitle">
-            End date must be on or after the from date.
-          </p>
-        </div>
-      );
-    }
-
-    if (hasActiveDiscoverFilters) {
-      return (
-        <div className="discover-empty-state">
-          <p className="discover-empty-title">No tailgates match these filters.</p>
-          <p className="discover-empty-subtitle">
-            Try a wider date range, show both free and paid events, or clear the host search.
-          </p>
-          <button className="primary-button" type="button" onClick={clearDiscoverFilters}>
-            Clear filters
-          </button>
-        </div>
-      );
-    }
-
-    if (!center && tailgates.length === 0) {
-      return (
-        <div className="discover-empty-state">
-          <p className="discover-empty-title">Find open tailgates near you</p>
-          <p className="discover-empty-subtitle">
-            {locationStatus === "denied"
-              ? "Turn on location or search by ZIP/city to find nearby tailgates."
-              : locationStatus === "unsupported"
-              ? "This browser does not support location access. Search by ZIP/city instead."
-              : "Use your location or search by ZIP/city to get started."}
-          </p>
-        </div>
-      );
-    }
-
-    return (
-      <div className="discover-empty-state">
-        <p className="discover-empty-title">No open tailgates found here yet.</p>
-        <p className="discover-empty-subtitle">
-          Try another ZIP/city or host the first tailgate in this area.
-        </p>
-        <button className="primary-button" type="button" onClick={handleHostTailgate}>
-          Host a tailgate here
-        </button>
-      </div>
-    );
+  const empty = () => {
+    if (error) return <><h2>{error}</h2><button className="find-primary" onClick={handleRetry}>Retry</button></>;
+    if (onboarding) return <>
+      <img src="/images/discover-community.jpg" alt="" />
+      <h2>Make game day yours</h2>
+      <p>Pick your favorite teams and cities to see tailgates that match.</p>
+      <button className="find-primary" onClick={() => setSheet("favorites")}>Choose favorites</button>
+    </>;
+    if (hasFilters) return <>
+      <h2>No tailgates match these filters</h2>
+      <p>Try another search or widen your date range.</p>
+      <button className="find-primary" onClick={resetSearch}>Clear filters</button>
+    </>;
+    if (scope === "For you") return <>
+      <h2>No matches for your favorites yet</h2>
+      <p>Try another team or add a favorite city.</p>
+      <button className="find-primary" onClick={explore}>Explore tailgates</button>
+    </>;
+    if (scope === "Saved") return <>
+      <FindIcon name="save" />
+      <h2>No saved tailgates here yet</h2>
+      <p>Bookmark an upcoming tailgate to find it here on this device.</p>
+      <button className="find-primary" onClick={explore}>Explore tailgates</button>
+    </>;
+    return <>
+      <h2>No open tailgates found here yet</h2>
+      <p>Try another city or host a tailgate of your own.</p>
+      {center && <button className="find-link" onClick={clearLocation}>Show all areas</button>}
+      <button className="find-primary" onClick={handleHostTailgate}>Host a tailgate</button>
+    </>;
   };
 
   const discoverContent = (
-    <section className="discover-page">
-        <div className="discover-hero">
-          <div className="discover-hero-copy">
-            <p className="discover-eyebrow">Game day starts here</p>
-            <h1 className="discover-title" aria-label="Discover">
-              Find your next tailgate
-            </h1>
-            <p className="discover-subtitle">
-              Discover trusted hosts, compare experiences, and lock in your spot.
-            </p>
-          </div>
-          <div className="discover-hero-status">
-            <div className="discover-result-count" aria-live="polite">
-              <strong>{resultCountLabel}</strong>
-              <span>available now</span>
-            </div>
-            <div className="discover-location-pill">
-              <IconLocation size={16} />
-              <span className="discover-location-pill-text">{locationPillText}</span>
-            </div>
-          </div>
+    <section className="gd-find">
+      <div className="find-heading">
+        {!user && <h1>Discover</h1>}
+        <button className="find-area" onClick={() => locationInput.current?.focus()}>
+          <IconLocation size={21} /><span>{locationPillText}</span>
+        </button>
+        <div role="group" aria-label="View" className="find-mode">
+          <button aria-pressed={viewMode === "list"} onClick={() => setViewMode("list")}>List</button>
+          <button aria-pressed={viewMode === "map"} onClick={() => setViewMode("map")}>Map</button>
         </div>
+      </div>
 
-        <div className="discover-search-section">
-          <div className="discover-search-row">
-            <div className="discover-search-input-wrap">
-              <IconLocation className="discover-search-icon" size={20} />
-              <span className="discover-search-label">Where</span>
-              <input
-                className="text-input discover-search-input"
-                aria-label="Search by ZIP, city, or address"
-                placeholder="Search by ZIP, city, or address"
-                value={searchText}
-                onChange={(event) => setSearchText(event.target.value)}
-                onFocus={() => setSearchInputFocused(true)}
-                onBlur={() => {
-                  window.setTimeout(() => setSearchInputFocused(false), 120);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    const firstSuggestion = locationSuggestions[0];
-                    if (firstSuggestion) {
-                      void handlePlaceSuggestionSelect(firstSuggestion);
-                      return;
-                    }
-                    void handleSearchSubmit();
-                  }
-                }}
-              />
-              {searchInputFocused && searchText.trim() && hasGoogleMapsKey ? (
-                <div className="places-suggestions discover-places-suggestions">
-                  {locationSuggestionsLoading ? (
-                    <p className="places-suggestion-state">Searching places...</p>
-                  ) : locationSuggestions.length > 0 ? (
-                    locationSuggestions.map((place) => (
-                      <button
-                        key={place.placeId}
-                        type="button"
-                        className="places-suggestion-button"
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => {
-                          void handlePlaceSuggestionSelect(place);
-                        }}
-                      >
-                        <span className="places-suggestion-primary">{place.primaryText}</span>
-                        {place.secondaryText ? (
-                          <span className="places-suggestion-secondary">{place.secondaryText}</span>
-                        ) : null}
-                      </button>
-                    ))
-                  ) : (
-                    <p className="places-suggestion-state">No place matches found.</p>
-                  )}
-                </div>
-              ) : null}
-            </div>
-            <button
-              className="discover-search-action"
-              type="button"
-              onClick={() => void handleSearchSubmit()}
-              disabled={searching}
-            >
-              {searching ? "Searching…" : "Search events"}
-            </button>
-          </div>
-          <button
-            type="button"
-            className="discover-location-button"
-            aria-label="Use my location"
-            onClick={handleUseMyLocation}
-            disabled={locating}
-          >
-            <IconLocation size={16} />
-            {locating ? "Locating..." : "Use my current location"}
+      <div className="find-search" role="search">
+        <div className="find-input find-location"
+          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSearchInputFocused(false); }}>
+          <button className="find-round" aria-label="Use my location" title="Use my location"
+            onClick={handleUseMyLocation} disabled={locating || searching}>
+            <FindIcon name="locate" />
           </button>
-          <div className="discover-filter-panel" aria-label="Discover filters">
-            <div className="discover-filter-panel-header">
-              <div>
-                <strong>Refine your search</strong>
-                <span>{activeFilterCount > 0 ? `${activeFilterCount} active filters` : "All upcoming events"}</span>
-              </div>
-              <button
-                type="button"
-                className="discover-clear-filters"
-                onClick={clearDiscoverFilters}
-                disabled={!hasActiveDiscoverFilters}
-              >
-                Clear filters
-              </button>
-            </div>
-            <div className="discover-filter-grid">
-              <fieldset className="discover-filter-group discover-filter-group-wide">
-                <legend>Date</legend>
-                <div className="discover-filter-chip-row">
-                  {DISCOVER_DATE_FILTERS.map((filter) => (
-                    <button
-                      key={filter.value}
-                      type="button"
-                      className={`discover-filter-chip ${
-                        dateFilter === filter.value ? "active" : ""
-                      }`}
-                      aria-pressed={dateFilter === filter.value}
-                      onClick={() => setDateFilter(filter.value)}
-                    >
-                      {filter.label}
-                    </button>
-                  ))}
-                </div>
-                {dateFilter === "custom" ? (
-                  <div className="discover-custom-date-range">
-                    <label className="discover-custom-date-field">
-                      <span>From</span>
-                      <input
-                        type="date"
-                        value={customDateStart}
-                        onChange={(event) => {
-                          setDateFilter("custom");
-                          setCustomDateStart(event.target.value);
-                        }}
-                      />
-                    </label>
-                    <label className="discover-custom-date-field">
-                      <span>To</span>
-                      <input
-                        type="date"
-                        min={customDateStart || undefined}
-                        value={customDateEnd}
-                        aria-invalid={customDateRangeInvalid ? "true" : undefined}
-                        aria-describedby={
-                          customDateRangeInvalid ? customDateRangeErrorId : undefined
-                        }
-                        onChange={(event) => {
-                          setDateFilter("custom");
-                          setCustomDateEnd(event.target.value);
-                        }}
-                      />
-                    </label>
-                    {customDateRangeInvalid ? (
-                      <p
-                        className="discover-custom-date-error"
-                        id={customDateRangeErrorId}
-                      >
-                        End date must be on or after the from date.
-                      </p>
+          <input
+            ref={locationInput}
+            aria-label="Search by ZIP, city, or address"
+            placeholder="Search by ZIP, city, or address"
+            value={searchText}
+            onChange={event => {setPlaceError(null); setSearchText(event.target.value);}}
+            onFocus={() => setSearchInputFocused(true)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                const firstSuggestion = locationSuggestions[0];
+                if (firstSuggestion) {
+                  void handlePlaceSuggestionSelect(firstSuggestion);
+                  return;
+                }
+                void handleSearchSubmit();
+              }
+            }}
+          />
+          {searchInputFocused && searchText.trim() && hasGoogleMapsKey ? (
+            <div className="find-suggestions">
+              {locationSuggestionsLoading ? (
+                <p className="find-suggestion-state">Searching places...</p>
+              ) : locationSuggestions.length > 0 ? (
+                locationSuggestions.map((place) => (
+                  <button
+                    key={place.placeId}
+                    type="button"
+                    className="find-suggestion-button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      void handlePlaceSuggestionSelect(place);
+                    }}
+                  >
+                    <span className="find-suggestion-primary">{place.primaryText}</span>
+                    {place.secondaryText ? (
+                      <span className="find-suggestion-secondary">{place.secondaryText}</span>
                     ) : null}
-                  </div>
-                ) : null}
-              </fieldset>
-              <fieldset className="discover-filter-group">
-                <legend>Entry</legend>
-                <div className="discover-filter-chip-row">
-                  {DISCOVER_PRICE_FILTERS.map((filter) => (
-                    <button
-                      key={filter.value}
-                      type="button"
-                      className={`discover-filter-chip ${
-                        priceFilter === filter.value ? "active" : ""
-                      }`}
-                      aria-pressed={priceFilter === filter.value}
-                      onClick={() => setPriceFilter(filter.value)}
-                    >
-                      {filter.label}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <label className="discover-host-filter">
-                <span>Host</span>
-                <input
-                  className="text-input discover-host-filter-input"
-                  placeholder="Search host name"
-                  value={hostSearchText}
-                  onChange={(event) => updateHostFilter(event.target.value)}
-                />
-              </label>
-              <label className="discover-availability-filter">
-                <input
-                  type="checkbox"
-                  checked={hideSoldOut}
-                  onChange={(event) => setHideSoldOut(event.target.checked)}
-                />
-                <span>Hide sold out</span>
-              </label>
+                  </button>
+                ))
+              ) : (
+                <p className="find-suggestion-state">No place matches found.</p>
+              )}
             </div>
-          </div>
+          ) : null}
+          {center && <button className="find-round" aria-label="Clear location" onClick={clearLocation}>×</button>}
+          <button className="find-round" aria-label="Search location" title="Search location"
+            onClick={() => void handleSearchSubmit()} disabled={!searchText.trim() || searching || locating}>→</button>
         </div>
+        <label className="find-input find-keyword">
+          <FindIcon name="search" />
+          <input type="search" aria-label="Search by team, stadium, event or host" placeholder="Team, venue, event, host"
+            value={keyword} onChange={event => setKeyword(event.target.value)} />
+        </label>
+        <button className="find-filter" aria-label="Filters" aria-haspopup="dialog" onClick={() => setSheet("filters")}>
+          <FindIcon name="filters" /><span>Filters</span>{activeFilterCount > 0 && <b>{activeFilterCount}</b>}
+        </button>
+      </div>
+      {placeError && <p role="alert">{placeError}</p>}
+      {(searching || locating) && <p role="status">Finding location…</p>}
+      {storageError && <p role="alert">Browser storage is unavailable. Your changes will last until you reload.</p>}
 
-        {error && tailgates.length > 0 ? <p className="discover-inline-error">{error}</p> : null}
+      <div className="find-tabs-row">
+        <div role="group" aria-label="Discover sections" className="find-tabs">
+          {(["Explore", "For you", "Saved"] as const).map(label => (
+            <button key={label} aria-pressed={scope === label} onClick={() => setScope(label)}>
+              {label === "Explore" ? <IconCompass/> : label === "For you" ? <IconSpark/> : <FindIcon name="save" />}
+              {label}
+            </button>
+          ))}
+        </div>
+        {!onboarding && <span role="status">{resultCountLabel}</span>}
+      </div>
+      {(showHostInput || (hasFilters && !!tailgates.length) || (scope === "For you" && !onboarding)) &&
+        <div className="find-tools">
+          {showHostInput && <label className="find-input">Host
+            <input type="search" aria-label="Host name" placeholder="Search host name" maxLength={MAX_DISCOVER_HOST_QUERY_LENGTH}
+              value={filters.host} onBlur={() => { if (!filters.host.trim()) setShowHostInput(false); }}
+              onChange={event => applyFilters({...filters, host: event.target.value})} />
+          </label>}
+          {hasFilters && !!tailgates.length && <button className="find-link" onClick={resetSearch}>Clear filters</button>}
+          {scope === "For you" && !onboarding &&
+            <button className="find-link" onClick={() => setSheet("favorites")}>Edit favorites</button>}
+        </div>}
+      {viewMode === "map" && !visibleMap && tailgates.length > 0 &&
+        <p role="status">Map unavailable. Showing tailgates in a list.</p>}
 
-        <div className="discover-toggle-row">
-          {(["list", "map"] as const).map((mode) => {
-            const active = viewMode === mode;
+      {loadingState === "initial" ? (
+        <p role="status">Finding open tailgates…</p>
+      ) : error || !tailgates.length ? (
+        <div className="find-empty">{empty()}</div>
+      ) : visibleMap ? (
+        <div className="find-map">
+          <div className="find-map-canvas">
+            <DiscoverGoogleMap mapsApiKey={MAPS_API_KEY} center={center} pins={mapPins}
+              selectedId={selectedId} onSelect={handleMapSelection} />
+          </div>
+          {mapPanelMode === "details" && selectedMapTailgate && selectedMapDetailsHref ? (
+            <aside className="find-map-detail">
+              <button className="find-link" onClick={() => handleMapSelection(null)}>‹ Back to list</button>
+              <iframe src={selectedMapDetailsHref} title={`${selectedMapTailgate.eventName} details`} />
+            </aside>
+          ) : (
+            <aside className="find-map-list">
+              <h2>Tailgates in this area</h2>
+              {mapPins.map(item => (
+                <button key={item.id} onClick={() => handleMapSelection(item.id)}>
+                  <strong>{item.eventName}</strong>
+                  <span>{formatDateTimeRange(item.startDateTime, item.endDateTime, item.timeZone)}</span>
+                  {item.hostName && <span>Hosted by {item.hostName}</span>}
+                  <b>{item.priceLabel} · {availability(item)}</b>
+                </button>
+              ))}
+            </aside>
+          )}
+        </div>
+      ) : (
+        <div className="find-grid">
+          {tailgates.map((item, index) => {
+            const cutoff = formatTicketSalesCountdown(item);
+            const raw = item.coverImageUrl;
+            const rendered = getDisplayCoverImageUrl(raw);
+            const fallback = !rendered || isDefaultTailgateCoverImage(rendered) ||
+              coverImageLoadErrorsByRaw[raw] === rendered;
+            const saved = favorites.savedIds.includes(item.id);
+            const host = item.hostName || "Tailgate host";
+            const hostId = item.hostId;
+            const hostLabel = <>
+              <span className="find-initials">{initials(host)}</span>
+              <span>Hosted by {host}</span>
+            </>;
             return (
-              <button
-                type="button"
-                key={mode}
-                className={`discover-toggle-button ${active ? "active" : ""}`}
-                onClick={() => setViewMode(mode)}
-              >
-                {mode === "list" ? "List" : "Map"}
-              </button>
+              <article key={item.id} className="find-card">
+                <div className="find-photo">
+                  <img alt="" loading={index < 3 ? "eager" : "lazy"}
+                    src={fallback ? DEFAULT_TAILGATE_COVER_IMAGE : rendered}
+                    onError={fallback ? undefined : () => handleDiscoverCoverImageError(raw, rendered)} />
+                  {item.reason ? <span><IconSpark size={16}/>{item.reason}</span> :
+                    index === 0 && !item.isSoldOut && scope === "Explore" &&
+                      <span><FindIcon name="star" filled />Featured</span>}
+                  <button className="find-round find-save" aria-pressed={saved}
+                    aria-label={`${saved ? "Unsave" : "Save"} ${item.eventName}`}
+                    onClick={() => toggleSaved(item.id)}>
+                    <FindIcon name="save" filled={saved} />
+                  </button>
+                </div>
+                <div className="find-card-main">
+                  <div className="find-when" title={item.eventSizeSummary}>
+                    <strong>{item.startDateTime && formatDateTime(item.startDateTime, item.timeZone)}</strong>
+                    <span className={item.isSoldOut ? "find-sold" : undefined}>{availability(item)}</span>
+                  </div>
+                  <h2><Link to={paidTailgateLink(item.id, source)}>{item.eventName}</Link></h2>
+                  <p><IconLocation size={18} /><span>{item.locationSummary ?? "Location coming soon"}{item.distanceLabel && ` · ${item.distanceLabel} away`}</span></p>
+                  {item.stadiumName && <p><FindIcon name="stadium"/>{item.stadiumName}</p>}
+                  {item.teamName && <p><FindIcon name="flag"/>{item.teamName}</p>}
+                  {cutoff && !item.isSoldOut && <p>{cutoff}</p>}
+                </div>
+                <div className="find-byline">
+                  {hostId ? <button onClick={() => setSheet({id: hostId, name: host})} aria-haspopup="dialog">
+                    {hostLabel}<span aria-hidden="true">›</span>
+                  </button> : <span>{hostLabel}</span>}
+                  <strong>{item.priceLabel}</strong>
+                </div>
+              </article>
             );
           })}
         </div>
-
-        {loadingState === "initial" ? (
-          <div className="discover-loading-state">
-            <div className="skeleton discover-skeleton" />
-            <p>Finding open tailgates...</p>
-          </div>
-        ) : viewMode === "map" ? (
-          <div className="discover-map-wrap">
-            {!hasGoogleMapsKey ? (
-              <div className="discover-map-empty-overlay">
-                <div className="discover-empty-state">
-                  <p className="discover-empty-title">Google Maps key required.</p>
-                  <p className="discover-empty-subtitle">
-                    Set <code>MAPS_API_KEY</code> to display map pins and use map search.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <DiscoverGoogleMap
-                mapsApiKey={MAPS_API_KEY}
-                center={center}
-                pins={mapPins}
-                selectedId={selectedId}
-                onSelect={handleMapSelection}
-              />
-            )}
-
-            {tailgates.length === 0 && hasGoogleMapsKey ? (
-              <div className="discover-map-empty-overlay">{renderEmptyState()}</div>
-            ) : null}
-
-            {!hasGoogleMapsKey ? null : mapPins.length > 0 ? (
-              <>
-                <p className="discover-map-hint">
-                  {mapPanelMode === "details"
-                    ? "Viewing event details. Use Back to list to return."
-                    : "Select from the list or tap a numbered pin"}
-                </p>
-                {mapPanelMode === "details" && selectedMapTailgate && selectedMapDetailsHref ? (
-                  <aside className="discover-map-details-panel">
-                    <div className="discover-map-details-panel-header">
-                      <button
-                        type="button"
-                        className="discover-map-details-back"
-                        onClick={() => setMapPanelMode("results")}
-                      >
-                        Back to list
-                      </button>
-                      <button
-                        type="button"
-                        className="discover-map-details-close"
-                        onClick={() => handleMapSelection(null)}
-                      >
-                        Close
-                      </button>
-                    </div>
-                    <p className="discover-map-details-panel-title">
-                      {selectedMapTailgate.eventName}
-                    </p>
-                    <iframe
-                      className="discover-map-details-frame"
-                      src={selectedMapDetailsHref}
-                      title={`${selectedMapTailgate.eventName} details`}
-                    />
-                  </aside>
-                ) : (
-                  <aside className="discover-map-results">
-                    <div className="discover-map-results-header">
-                      <h3>Tailgates in this area</h3>
-                      <span>{mapPins.length}</span>
-                    </div>
-
-                    <div className="discover-map-results-list">
-                      {mapPins.map((item, index) => {
-                        const active = selectedMapTailgate?.id === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className={`discover-map-result-item${active ? " active" : ""}`}
-                            onClick={() => handleMapSelection(item.id)}
-                          >
-                            <span className="discover-map-result-index">{index + 1}</span>
-                            <span className="discover-map-result-main">
-                              <strong>{item.eventName}</strong>
-                              <small>{formatDateTimeRange(item.startDateTime, item.endDateTime, item.timeZone)}</small>
-                              {item.hostName ? <small>Hosted by {item.hostName}</small> : null}
-                            </span>
-                            <span className="discover-map-result-price">
-                              {item.priceLabel}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <p className="discover-map-preview-empty">
-                      Select a tailgate to open details.
-                    </p>
-                  </aside>
-                )}
-              </>
-            ) : null}
-          </div>
-        ) : tailgates.length > 0 ? (
-          <div className="discover-list">
-            {tailgates.map((item) => {
-              const cutoffLabel = formatTicketSalesCountdown(item);
-              const rawCoverImageUrl = item.coverImageUrl;
-              const renderedCoverImageUrl = getDisplayCoverImageUrl(rawCoverImageUrl);
-              const coverLoadingKey = `${item.id}:${renderedCoverImageUrl}`;
-              const coverLoadErrorUrl =
-                coverImageLoadErrorsByRaw[rawCoverImageUrl] ??
-                coverImageLoadErrorsByRaw[rawCoverImageUrl.trim()] ??
-                null;
-              const isCoverRecovering = Boolean(
-                recoveringCoverImageByRaw[rawCoverImageUrl] ??
-                  recoveringCoverImageByRaw[rawCoverImageUrl.trim()]
-              );
-              const isCoverLoaded = Boolean(loadedCoverImagesByKey[coverLoadingKey]);
-              const hasCoverError = Boolean(coverLoadErrorUrl);
-              const showCoverLoading = !isCoverLoaded && (!hasCoverError || isCoverRecovering);
-              const usesDefaultCover = isDefaultTailgateCoverImage(renderedCoverImageUrl);
-              return (
-                <article
-                  key={item.id}
-                  className={`discover-card${item.isSoldOut ? " is-sold-out" : ""}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => handleOpenDetails(item.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      handleOpenDetails(item.id);
-                    }
-                  }}
-                >
-                  <div className="discover-card-header">
-                    <div
-                      className={`discover-card-media has-image${usesDefaultCover ? " is-logo" : ""}`}
-                      aria-hidden="true"
-                    >
-                      {showCoverLoading ? (
-                        <span className="discover-card-media-loading" aria-hidden="true">
-                          <span className="discover-card-media-spinner" />
-                        </span>
-                      ) : null}
-                      {hasCoverError && !isCoverRecovering ? (
-                        <span className="discover-card-media-error">
-                          Image unavailable.{" "}
-                          <a
-                            href={coverLoadErrorUrl ?? renderedCoverImageUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            Open image
-                          </a>
-                        </span>
-                      ) : null}
-                      <img
-                        className={`discover-card-media-image${showCoverLoading ? " is-loading" : ""}`}
-                        src={renderedCoverImageUrl}
-                        alt={`${item.eventName} — tailgate event cover`}
-                        loading="lazy"
-                        onLoad={() => {
-                          const normalizedRaw = rawCoverImageUrl.trim();
-                          setRecoveringCoverImageByRaw((previous) => {
-                            const next = { ...previous };
-                            delete next[rawCoverImageUrl];
-                            delete next[normalizedRaw];
-                            return next;
-                          });
-                          setLoadedCoverImagesByKey((previous) => {
-                            if (previous[coverLoadingKey]) return previous;
-                            return { ...previous, [coverLoadingKey]: true };
-                          });
-                          setCoverImageLoadErrorsByRaw((previous) => {
-                            const next = { ...previous };
-                            delete next[rawCoverImageUrl];
-                            delete next[normalizedRaw];
-                            return next;
-                          });
-                        }}
-                        onError={() =>
-                          handleDiscoverCoverImageError(rawCoverImageUrl, renderedCoverImageUrl)
-                        }
-                      />
-                      {item.isSoldOut ? (
-                        <span className="discover-card-watermark" aria-hidden="true">
-                          Sold Out
-                        </span>
-                      ) : null}
-                      <span
-                        className={`discover-card-type ${
-                          item.visibilityType === "open_paid" ? "paid" : "free"
-                        }`}
-                      >
-                        {item.visibilityType === "open_paid" ? "Ticketed" : "Free entry"}
-                      </span>
-                    </div>
-                    <div>
-                      <div className="discover-card-heading">
-                        <h3>{item.eventName}</h3>
-                      </div>
-                      <p className="discover-card-detail">
-                        <IconCalendar size={17} />
-                        <span>{formatDateTimeRange(item.startDateTime, item.endDateTime, item.timeZone)}</span>
-                      </p>
-                      <p className="discover-card-detail">
-                        <IconLocation size={17} />
-                        <span>{item.locationSummary ?? "Location coming soon"}</span>
-                      </p>
-                      {item.hostName ? (
-                        <p className="discover-card-host">
-                          <IconUser size={17} />
-                          <span>Hosted by {item.hostName}</span>
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="discover-card-body">
-                    <div className="discover-card-copy">
-                      <p className="discover-card-size">{item.eventSizeSummary}</p>
-                      {cutoffLabel ? <p className="discover-cutoff-pill">{cutoffLabel}</p> : null}
-                    </div>
-                    <div className="discover-card-meta">
-                      <span>From</span>
-                      <strong>{item.priceLabel}</strong>
-                      <span>{item.confirmedAttendanceCount} going</span>
-                      {item.distanceLabel ? <span>{item.distanceLabel} away</span> : null}
-                    </div>
-                  </div>
-                  <div className="discover-card-action" aria-hidden="true">
-                    <span>View event</span>
-                    <span>→</span>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          renderEmptyState()
-        )}
+      )}
+      {sheet === "filters" && <FilterSheet initial={filters} hasCenter={!!center} close={close}
+        apply={applyFilters} count={draft => listings.filter(item => matchesFilters(item, draft, now)).length} />}
+      {sheet === "favorites" && <FavoritesSheet favorites={favorites} close={close}
+        suggestions={nearby.flatMap(item => item.teamName ? [item.teamName] : [])}
+        currentArea={center && centerLabel && centerSource === "manual" ? {...center, label: centerLabel} : null}
+        search={query => geocodeLocationQuery(query, MAPS_API_KEY)}
+        save={next => {save(next); close();}} />}
+      {sheet && typeof sheet === "object" && <HostProfile {...sheet} signedIn={!!user} close={close}
+        upcoming={upcoming.filter(item => item.hostId === sheet.id)} />}
     </section>
   );
 
   if (user) {
-    return <AppShell>{discoverContent}</AppShell>;
+    return <AppShell header={<h1 className="find-title">Discover</h1>}>{discoverContent}</AppShell>;
   }
 
   return (

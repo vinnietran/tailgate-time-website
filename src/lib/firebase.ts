@@ -5,7 +5,7 @@ import {
   ReCaptchaV3Provider,
   type AppCheck
 } from "firebase/app-check";
-import { getAnalytics, isSupported, logEvent, type Analytics } from "firebase/analytics";
+import { initializeAnalytics, isSupported, logEvent, type Analytics } from "firebase/analytics";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getFunctions } from "firebase/functions";
@@ -82,7 +82,7 @@ function getAnalyticsInstance() {
 
   if (!analyticsPromise) {
     analyticsPromise = isSupported()
-      .then((supported) => (supported ? getAnalytics(app) : null))
+      .then((supported) => (supported ? initializeAnalytics(app, { config: { send_page_view: false } }) : null))
       .catch(() => null);
   }
 
@@ -98,7 +98,8 @@ export function trackPageView(path: string) {
     if (!analytics) return;
     try {
       logEvent(analytics, "page_view", {
-        page_location: window.location.href,
+        page_location: window.location.origin + path,
+        page_referrer: document.referrer ? new URL(document.referrer).origin : "",
         page_path: path,
         page_title: document.title
       });

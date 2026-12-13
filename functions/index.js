@@ -31,8 +31,16 @@ function normalizeSlug(value) {
 
 function safeUrl(value) {
   const candidate = firstString(value);
-  if (!candidate) return undefined;
-  if (/^https:\/\//i.test(candidate) || candidate.startsWith("/")) return candidate.slice(0, 2000);
+  if (!candidate || candidate.length > 2000 || /[\\\u0000-\u001f]/.test(candidate)) return undefined;
+  // Images may be site-relative or HTTPS. Never accept protocol-relative paths.
+  if (/^\/(?!\/)/.test(candidate)) return candidate;
+  if (!/^https:\/\//i.test(candidate)) return undefined;
+  try {
+    const url = new URL(candidate);
+    if (url.hostname && !url.username && !url.password) return url.href;
+  } catch {
+    return undefined;
+  }
   return undefined;
 }
 
@@ -215,12 +223,19 @@ function eventStart(data) {
   return null;
 }
 
+// Keep the callable and server-rendered host page aligned with src/utils/publicVisibility.ts.
+// Check the original document before normalization drops its access and cancellation flags.
 function eventVisibility(data) {
-  const raw = String(data.visibilityType || "").toLowerCase();
-  if (PUBLIC_VISIBILITIES.has(raw)) return raw;
-  if (raw === "private" || data.isPrivate === true || String(data.accessType || "").toLowerCase() === "invite_only") return "private";
-  const price = Number(data.ticketPriceCents ?? data.priceCents ?? data.ticketPrice ?? 0);
-  return price > 0 ? "open_paid" : "open_free";
+  if (!PUBLIC_VISIBILITIES.has(data.visibilityType)) return null;
+  const access = String(data.accessType || "").trim().toLowerCase().replace(/[ -]/g, "_");
+  if (data.isPrivate === true || access === "invite_only" || access === "private" ||
+      data.canceledAt || data.cancelledAt || data.isCancelled === true || data.isCanceled === true) {
+    return null;
+  }
+  for (const status of [data.status, data.eventStatus]) {
+    if (/^(cancel|draft$|hidden$|private$|deleted$|archived$)/i.test(String(status || "").trim())) return null;
+  }
+  return data.visibilityType;
 }
 
 function eventStatus(data) {
@@ -229,13 +244,15 @@ function eventStatus(data) {
 
 function normalizeEvent(snapshot) {
   const data = snapshot.data();
+  const visibilityType = eventVisibility(data);
+  if (!visibilityType) return null;
   const start = eventStart(data);
   const end = asDate(data.endDateTime || data.endAt || data.eventEndAt);
   return {
     id: snapshot.id,
     hostUserId: firstString(data.hostUserId, data.hostId, data.ownerId, data.createdByUid) || "",
     name: firstString(data.name, data.eventName, data.title) || "Untitled Tailgate",
-    visibilityType: eventVisibility(data),
+    visibilityType,
     timeZone: normalizedTimeZone(data.timeZone),
     startDateTime: start?.toISOString(),
     endDateTime: end?.toISOString(),
@@ -258,14 +275,8 @@ async function publicEventsForHost(hostId) {
   const now = Date.now();
   return Array.from(unique.values())
     .map(normalizeEvent)
-    .filter((event) => {
-      const status = event.status;
-      return PUBLIC_VISIBILITIES.has(event.visibilityType) &&
-        event.startDateTime && new Date(event.startDateTime).getTime() >= now &&
-        status !== "cancelled" && status !== "canceled" && !status.startsWith("cancel") &&
-        status !== "deleted";
-    })
-    .sort((a, b) => new Date(a.startDateTime) - new Date(b.startDateTime));
+    .filter((event) => event?.startDateTime && Date.parse(event.startDateTime) >= now)
+    .sort((a, b) => Date.parse(a.startDateTime) - Date.parse(b.startDateTime));
 }
 
 async function resolvePage(slug) {
@@ -331,15 +342,32 @@ function formatDate(value, timeZone) {
 }
 
 function renderHtml(page, origin) {
-  const { profile, upcomingTailgates } = page;
+  const { profile } = page;
+  const upcomingTailgates = page.upcomingTailgates.filter(eventVisibility);
   const canonical = `${origin}/hosts/${encodeURIComponent(profile.slug)}`;
   const description = (profile.description || `Find upcoming tailgates hosted by ${profile.displayName} on TailgateTime. View events, tickets, locations, and more.`).replace(/\s+/g, " ").slice(0, 160);
-  const image = profile.coverImageUrl || profile.logoUrl || `${origin}/ttnobg.png`;
-  const gallery = (profile.galleryImageUrls || []).map(
+  const cover = safeUrl(profile.coverImageUrl);
+  const logo = safeUrl(profile.logoUrl);
+  const image = new URL(cover || logo || "/images/lot-at-sunset.jpg", origin).href;
+  const gallery = safeUrlArray(profile.galleryImageUrls).map(
     (url, index) => `<img src="${escapeHtml(url)}" alt="${escapeHtml(profile.displayName)} gallery image ${index + 1}" loading="lazy">`
   ).join("");
-  const cards = upcomingTailgates.map((event) => `<a class="event" href="/tailgates/${encodeURIComponent(event.id)}"><div class="event-image"${event.coverImageUrl ? ` style="background-image:url('${escapeHtml(event.coverImageUrl)}')"` : ""}></div><div class="event-copy"><span>${event.visibilityType === "open_free" ? "Free" : event.ticketPriceCents ? `From $${(event.ticketPriceCents / 100).toFixed(2)}` : "Paid"}</span><h3>${escapeHtml(event.name)}</h3><p>${escapeHtml(formatDate(event.startDateTime, event.timeZone))}</p><p>${escapeHtml(event.locationSummary || "Location coming soon")}</p><strong>View tailgate →</strong></div></a>`).join("");
-  const schema = JSON.stringify({ "@context": "https://schema.org", "@type": "Organization", name: profile.displayName, description, url: canonical, logo: profile.logoUrl, image }).replace(/</g, "\\u003c");
+  const cards = upcomingTailgates.map((event) => {
+    const photo = safeUrl(event.coverImageUrl) || cover || "/images/lot-at-sunset.jpg";
+    const price = event.visibilityType === "open_free" ? "Free"
+      : Number.isFinite(event.ticketPriceCents) && event.ticketPriceCents > 0
+        ? `From $${(event.ticketPriceCents / 100).toFixed(2)}` : "Paid";
+    return `<a class="event" href="/tailgates/${encodeURIComponent(event.id)}?source=host_page">
+      <div class="event-image"><img src="${escapeHtml(photo)}" alt="" loading="lazy"><span>${price}</span></div>
+      <div class="event-copy">
+        <h3>${escapeHtml(event.name)}</h3>
+        <p>${escapeHtml(formatDate(event.startDateTime, event.timeZone))}</p>
+        <p>${escapeHtml(event.locationSummary || "Location coming soon")}</p>
+        <strong>View tailgate →</strong>
+      </div>
+    </a>`;
+  }).join("");
+  const schema = JSON.stringify({ "@context": "https://schema.org", "@type": "Organization", name: profile.displayName, description, url: canonical, logo, image }).replace(/</g, "\\u003c");
   const sharePayload = JSON.stringify({ title: profile.displayName, url: canonical }).replace(/</g, "\\u003c");
 
   return `<!doctype html>
@@ -360,40 +388,66 @@ function renderHtml(page, origin) {
   <meta name="twitter:description" content="${escapeHtml(description)}">
   <meta name="twitter:image" content="${escapeHtml(image)}">
   <script type="application/ld+json">${schema}</script>
+  <script src="/appearance.js"></script>
+  <link rel="icon" href="/images/pennant.svg">
+  <link rel="stylesheet" href="/static-page-shell.css">
   <style>
-    *{box-sizing:border-box}body{margin:0;color:#172844;font-family:system-ui,-apple-system,sans-serif;background:radial-gradient(850px 520px at -4% 8%,rgba(242,201,76,.25),transparent 65%),radial-gradient(720px 480px at 102% 28%,rgba(79,209,197,.17),transparent 68%),radial-gradient(620px 420px at 48% 92%,rgba(65,100,144,.14),transparent 72%),repeating-linear-gradient(90deg,transparent 0 119px,rgba(34,56,91,.035) 120px 121px),linear-gradient(145deg,#f9fbff 0%,#edf3fb 52%,#e7eef8 100%);background-attachment:fixed}body::before{content:"";position:fixed;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 0 46%,rgba(255,255,255,.34) 46.2% 46.8%,transparent 47%),radial-gradient(circle at 50% 0,rgba(255,255,255,.72),transparent 36%);opacity:.7}body>*{position:relative}a{color:inherit}
-    .public-nav-shell{padding:18px 16px 0}.public-nav{width:min(1120px,100%);min-height:70px;margin:auto;padding:14px 18px;display:flex;align-items:center;gap:18px;border:1px solid #ccd7eb;border-radius:18px;background:rgba(255,255,255,.9);box-shadow:0 10px 24px #1d2f4d14}
-    .brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:800}.brand img{width:34px;height:34px;object-fit:contain}.nav-links{display:flex;align-items:center;gap:4px;margin-left:auto}.nav-links a{padding:7px 10px;border-radius:999px;color:#5f7194;text-decoration:none;font-size:.9rem;font-weight:700}.nav-links a:hover{color:#172844;background:#eef3ff}.dashboard-link{padding:10px 16px;border-radius:999px;background:#f2c94c;text-decoration:none;font-size:.9rem;font-weight:800;white-space:nowrap}
-    main,footer{max-width:1100px;margin:auto}.hero{min-height:330px;margin-top:28px;padding:44px;border-radius:28px;background:linear-gradient(90deg,rgba(11,27,48,.92),rgba(19,42,70,.45)),url('${escapeHtml(image)}') center/cover;color:white;display:flex;align-items:end;gap:22px;box-shadow:0 26px 60px rgba(20,41,68,.25)}.logo{width:105px;height:105px;object-fit:cover;border-radius:22px;background:white}.hero h1{font-size:clamp(2.3rem,6vw,4.5rem);line-height:1;margin:0}.hero p{font-size:1.1rem}.share{margin-left:auto;border:0;border-radius:99px;padding:12px 18px;color:#172844;background:white;font:inherit;font-weight:800;cursor:pointer}.content{padding:58px 18px 80px}.content>section{padding:30px;border:1px solid rgba(255,255,255,.78);border-radius:26px;background:rgba(255,255,255,.5);box-shadow:0 18px 44px rgba(28,47,77,.075);backdrop-filter:blur(14px)}.content>section+section{margin-top:32px}.about{max-width:820px;white-space:pre-line;line-height:1.7}.gallery{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:180px;gap:12px}.gallery img{width:100%;height:100%;object-fit:cover;border-radius:18px}.gallery img:first-child{grid-column:span 2;grid-row:span 2}.events{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.event{overflow:hidden;border-radius:20px;background:white;color:#172844;text-decoration:none;box-shadow:0 14px 30px #1a2b4a17}.event-image{aspect-ratio:16/9;background:#dce5f1 center/cover}.event-copy{padding:18px}.event-copy span{color:#987510;font-weight:800}.event-copy h3{margin:8px 0}.event-copy p{color:#637493;margin:6px 0}.event-copy strong{display:block;margin-top:15px}.empty{padding:32px;border:1px dashed #9aabc2;border-radius:18px;text-align:center}
-    .hero-actions{display:flex;flex-direction:column;gap:10px;margin-left:auto;flex-shrink:0}.events-cta{padding:12px 18px;border-radius:99px;background:#f4c542;color:#172844;font-weight:800;text-align:center;text-decoration:none}.section-nav{display:flex;justify-content:center;gap:32px;padding:22px 16px;border-bottom:1px solid #c7d3e3}.section-nav a{padding:10px 0;text-decoration:none;font-weight:800}.content{padding-top:32px}.content>section{scroll-margin-top:24px}.about{max-width:none}.about p{max-width:70ch}.hero>div{min-width:0}h1,h3,.about p{overflow-wrap:anywhere}a:focus-visible,button:focus-visible{outline:3px solid #bb8610;outline-offset:4px}@media(max-width:850px){.hero-actions{margin-left:0;width:100%}}
-    footer{padding:24px 18px 50px;color:#65758d}.footer-links{display:flex;flex-wrap:wrap;gap:18px;margin-bottom:10px}.footer-links a{text-decoration:none;font-weight:700}
-    @media(max-width:850px){.public-nav{flex-wrap:wrap}.nav-links{order:3;width:100%;margin:0;overflow-x:auto}.dashboard-link{margin-left:auto}.hero{margin:18px 10px 0;min-height:420px;padding:25px;flex-direction:column;align-items:flex-start;justify-content:end}.share{margin:0;width:100%}.gallery{grid-template-columns:repeat(2,1fr);grid-auto-rows:140px}.gallery img:first-child{grid-column:span 2;grid-row:span 1}.events{grid-template-columns:1fr}}
+    main,.site-footer{width:min(1180px,calc(100% - 32px));margin:auto}
+    h1,h2,h3,p{margin:0}h1,h2,h3{letter-spacing:-.04em;line-height:1.1}
+    h1{font-size:clamp(2.3rem,5vw,4.7rem)}
+    h2{font-size:clamp(1.65rem,3vw,2.25rem);margin-bottom:1rem}
+    p{margin-top:.55rem;line-height:1.5}
+    .hero{position:relative;isolation:isolate;overflow:hidden;margin-top:28px;min-height:390px;padding:clamp(22px,5vw,58px);border-radius:28px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:24px;align-items:end;background:var(--gd-deep);color:white}
+    .hero-cover,.hero::before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+    .hero::before{content:"";z-index:-1;background:linear-gradient(90deg,#09232cf5,#09232cb8 65%,#09232c55)}
+    .logo{width:clamp(80px,9vw,116px);aspect-ratio:1;object-fit:cover;background:white;padding:6px;border-radius:24px}
+    .hero small,.content small{display:block;font-size:.82rem;font-weight:700;letter-spacing:.05em;margin-bottom:.55rem}
+    .hero small{color:var(--gd-gold)}.content small{color:var(--gd-gold-text)}
+    .hero-actions{display:grid;gap:10px}
+    .hero-actions>*{padding:.8rem 1.1rem;text-align:center;border:0;border-radius:99px;text-decoration:none;background:white;color:var(--gd-deep);min-height:44px;cursor:pointer;font:inherit;font-weight:700}
+    .hero-actions .events-cta{background:var(--gd-gold);color:var(--gd-on-gold)}
+    .section-nav{display:flex;gap:0 2rem;flex-wrap:wrap;justify-content:center;border-bottom:1px solid var(--gd-line);padding:14px 0}
+    .section-nav a{display:flex;align-items:center;gap:8px;color:var(--gd-teal);min-height:44px;font-weight:700;text-decoration:none}
+    .section-nav span{border-radius:20px;background:var(--gd-surface);padding:4px 8px;font-size:.85rem}
+    .content{display:grid;gap:24px;max-width:1080px;margin:32px auto}
+    .content section{min-width:0;padding:clamp(16px,3vw,30px);background:var(--gd-surface);border-radius:24px;box-shadow:var(--gd-shadow);scroll-margin-top:20px}
+    .content p{color:var(--gd-muted)}.about p{white-space:pre-line;max-width:72ch}
+    .events,.gallery{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))}
+    .event{overflow:hidden;background:var(--gd-surface);color:var(--gd-ink);border-radius:20px;border:1px solid var(--gd-line);text-decoration:none}
+    .event-image{position:relative;aspect-ratio:16/9;background:var(--gd-raised)}
+    .event-image img,.gallery img{display:block;width:100%;height:100%;object-fit:cover}
+    .event-image span{position:absolute;top:14px;left:14px;background:var(--gd-surface);color:var(--gd-gold-text);border-radius:20px;font-weight:700;padding:6px 12px}
+    .event-copy{padding:18px}.event-copy p{font-size:.94rem}.event-copy strong{display:block;margin-top:16px;color:var(--gd-teal)}
+    .event:hover,.section-nav a:hover{text-decoration:underline;text-underline-offset:.2em}
+    .gallery img{aspect-ratio:4/3;border-radius:16px}
+    @media(max-width:54rem){.hero{grid-template-columns:minmax(0,1fr);gap:16px;min-height:0}.hero::before{background:linear-gradient(#09232c55,#09232cff 75%)}}
   </style>
 </head>
-<body>
+<body class="static-page">
   <header class="public-nav-shell">
     <div class="public-nav">
-      <a class="brand" href="/"><img src="/ttnobg.png" alt="TailgateTime"><strong>TailgateTime</strong></a>
-      <nav class="nav-links" aria-label="Public site">
-        <a href="/">Home</a><a href="/about">About</a><a href="/discover">Discover</a><a href="/contact.html">Contact &amp; Support</a>
+      <a class="public-brand" href="/"><img src="/images/pennant.svg" alt=""><strong>TailgateTime</strong></a>
+      <nav class="public-nav-links" aria-label="Public site">
+        <a href="/">Home</a><a href="/discover">Discover</a><a href="/features">Features</a><a href="/pricing">Pricing</a><a href="/about">About</a>
       </nav>
-      <a class="dashboard-link" href="/dashboard">My Dashboard</a>
+      <a class="public-auth-btn signup" href="/dashboard">My Dashboard</a>
     </div>
   </header>
   <main>
     <section class="hero">
-      ${profile.logoUrl ? `<img class="logo" src="${escapeHtml(profile.logoUrl)}" alt="${escapeHtml(profile.displayName)} logo">` : ""}
-      <div><small>TAILGATETIME HOST</small><h1>${escapeHtml(profile.displayName)}</h1>${profile.tagline ? `<p>${escapeHtml(profile.tagline)}</p>` : ""}${profile.location ? `<small>${escapeHtml(profile.location)}</small>` : ""}</div>
+      <img class="hero-cover" src="${escapeHtml(cover || "/images/lot-at-sunset.jpg")}" alt="">
+      <img class="logo" src="${escapeHtml(logo || "/images/pennant.svg")}" alt="">
+      <div><small>TailgateTime Host</small><h1>${escapeHtml(profile.displayName)}</h1>${profile.tagline ? `<p>${escapeHtml(profile.tagline)}</p>` : ""}${profile.location ? `<p>${escapeHtml(profile.location)}</p>` : ""}</div>
       <div class="hero-actions"><a class="events-cta" href="#host-events">Explore events ↓</a><button id="share-host-page" class="share" type="button">Share Host Page</button></div>
     </section>
-    <nav class="section-nav" aria-label="Host page sections"><a href="#host-events">Events (${upcomingTailgates.length})</a>${profile.description ? '<a href="#host-about">About</a>' : ""}${gallery ? '<a href="#host-gallery">Photos</a>' : ""}</nav>
+    <nav class="section-nav" aria-label="Host page sections"><a href="#host-events">Events <span>${upcomingTailgates.length}</span></a>${profile.description ? '<a href="#host-about">About</a>' : ""}${gallery ? '<a href="#host-gallery">Photos</a>' : ""}</nav>
     <div class="content">
-      <section id="host-events"><h2>Upcoming Tailgates</h2>${cards ? `<div class="events">${cards}</div>` : `<div class="empty"><h3>No upcoming tailgates are currently listed.</h3><p>New dates will appear here. Save this page for your next game day.</p></div>`}</section>
-      ${profile.description ? `<section id="host-about" class="about"><small>ABOUT THE HOST</small><h2>Meet your host</h2><p>${escapeHtml(profile.description)}</p></section>` : ""}
-      ${gallery ? `<section id="host-gallery"><small>THE EXPERIENCE</small><h2>Tailgate gallery</h2><div class="gallery">${gallery}</div></section>` : ""}
+      <section id="host-events"><small>Join the party</small><h2>Upcoming Tailgates</h2>${cards ? `<div class="events">${cards}</div>` : `<div class="empty"><h3>No upcoming tailgates are currently listed.</h3><p>New dates will appear here. Save this page for your next game day.</p></div>`}</section>
+      ${profile.description ? `<section id="host-about" class="about"><small>About the host</small><h2>Meet your host</h2><p>${escapeHtml(profile.description)}</p></section>` : ""}
+      ${gallery ? `<section id="host-gallery"><small>The experience</small><h2>Tailgate gallery</h2><div class="gallery">${gallery}</div></section>` : ""}
     </div>
   </main>
-  <footer><div class="footer-links"><a href="/">Home</a><a href="/about">About</a><a href="/discover">Discover</a><a href="/contact.html">Contact &amp; Support</a><a href="/privacy-policy.html">Privacy</a><a href="/terms.html">Terms</a></div>© TailgateTime</footer>
+  <footer class="site-footer"><div class="site-footer-links"><a href="/">Home</a><a href="/about">About</a><a href="/discover">Discover</a><a href="/contact.html">Contact &amp; Support</a><a href="/privacy-policy.html">Privacy</a><a href="/terms.html">Terms</a></div><p class="site-footer-legal">© TailgateTime</p></footer>
   <script>
     (() => {
       const button = document.getElementById("share-host-page");
@@ -483,6 +537,7 @@ module.exports._test = {
   normalizeSlug,
   publicProfile,
   eventVisibility,
+  normalizeEvent,
   eventStart,
   requireAuth,
   renderHtml,

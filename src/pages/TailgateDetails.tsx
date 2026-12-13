@@ -2,7 +2,7 @@ import { checkoutReturnUrls } from "../utils/checkout";
 import { scheduleTargetUpdate, scheduleTimeRemaining } from "../utils/schedule";
 import { copyInviteDrafts } from "../utils/inviteDrafts";
 import { dateTimeInputs, eventDateTime, eventTimelineWindow, deviceTimeZone, timeZoneLabel, TIME_ZONE_DATE_ERROR, validTimeZone } from "../utils/eventTimeZone";
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   addDoc,
   arrayUnion,
@@ -93,7 +93,7 @@ const firebaseProjectId =
       : ""
   ).trim() ||
   ((firebaseApp?.options.projectId as string | undefined) ?? "").trim();
-const submitInviteRsvpPublicUrl = firebaseProjectId
+const submitInviteRsvpPublicUrl = firebaseProjectId && import.meta.env.VITE_E2E_MOCK_FIREBASE !== "true"
   ? `https://us-central1-${firebaseProjectId}.cloudfunctions.net/submitInviteRsvpPublic`
   : "";
 const PUBLIC_RSVP_RATE_LIMIT_OPTIONS = {
@@ -534,6 +534,7 @@ function TicketTypeSelect({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const selectedOption = options.find((option) => option.id === value) ?? options[0] ?? null;
 
   useEffect(() => {
@@ -545,9 +546,23 @@ function TicketTypeSelect({
       }
     };
 
+    const choices = Array.from(containerRef.current?.querySelectorAll<HTMLButtonElement>(
+      '[role="option"]:not(:disabled)'
+    ) ?? []);
+    const selected = choices.find((option) => option.getAttribute("aria-selected") === "true");
+    (selected ?? choices[0])?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setIsOpen(false);
+        triggerRef.current?.focus();
+        return;
+      }
+      if (!choices.length || !containerRef.current?.contains(document.activeElement)) return;
+      const index = choices.findIndex((option) => option === document.activeElement);
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        choices[(index + step + choices.length) % choices.length]?.focus();
       }
     };
 
@@ -573,15 +588,19 @@ function TicketTypeSelect({
         openUpwards ? " is-upward" : ""
       }`}
       ref={containerRef}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+      }}
     >
       <span className="tailgate-details-sticky-cart-field-label">{label}</span>
       <button
         type="button"
         id={id}
+        ref={triggerRef}
         className={`tailgate-details-ticket-picker-trigger${isOpen ? " is-open" : ""}`}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        aria-controls={`${id}-listbox`}
+        aria-controls={isOpen ? `${id}-listbox` : undefined}
         onClick={() => setIsOpen((current) => !current)}
       >
         <span className="tailgate-details-ticket-picker-trigger-copy">
@@ -625,6 +644,7 @@ function TicketTypeSelect({
                   }
                   onChange(option.id);
                   setIsOpen(false);
+                  triggerRef.current?.focus();
                 }}
               >
                 <div className="tailgate-details-ticket-picker-option-copy">
@@ -653,6 +673,24 @@ function TicketTypeSelect({
       ) : null}
     </div>
   );
+}
+
+function eventScrollBehavior() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+}
+
+function jumpToPanel(panel: HTMLElement | null) {
+  if (!panel) return;
+  panel.focus({ preventScroll: true });
+  panel.scrollIntoView({
+    block: "start",
+    behavior: eventScrollBehavior()
+  });
+}
+
+function guestInitials(name: string) {
+  const parts = name.trim().split(/\s+/);
+  return (parts[0].charAt(0) + (parts.length > 1 ? parts[parts.length - 1].charAt(0) : "")).toUpperCase();
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -1515,7 +1553,9 @@ export default function TailgateDetails() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { confirm, alert: showDialogAlert } = useDialog();
-  const attendeeSectionRef = useRef<HTMLElement | null>(null);
+  const attendeeSectionRef = useRef<HTMLDivElement | null>(null);
+  const inviteSectionRef = useRef<HTMLDivElement | null>(null);
+  const editSectionRef = useRef<HTMLElement | null>(null);
   const timelineSectionRef = useRef<HTMLElement | null>(null);
   const quizSectionRef = useRef<HTMLElement | null>(null);
   const eventSnapshotSectionRef = useRef<HTMLElement | null>(null);
@@ -1649,7 +1689,7 @@ export default function TailgateDetails() {
     tone: "success" | "error";
     text: string;
   } | null>(null);
-  const rawCoverImageUrls = detail?.coverImageUrls ?? [];
+  const rawCoverImageUrls = useMemo(() => detail?.coverImageUrls ?? [], [detail?.coverImageUrls]);
 
   const clearCreatedCoverBlobUrls = () => {
     createdCoverBlobUrlsRef.current.forEach((blobUrl) => URL.revokeObjectURL(blobUrl));
@@ -1832,7 +1872,7 @@ export default function TailgateDetails() {
     }
 
     if (!db) {
-      const mock = mockTailgates.find((event) => event.id === id);
+      const mock = import.meta.env.VITE_E2E_MOCK_FIREBASE === "true" && mockTailgates.find((event) => event.id === id);
       if (!mock) {
         setError("Tailgate not found.");
       } else {
@@ -2007,6 +2047,13 @@ export default function TailgateDetails() {
     return () => unsubscribe();
   }, [id]);
 
+  // A host editing trivia shouldn't lose a draft when an unrelated guest update
+  // refreshes the event snapshot. Keep a fresh fallback without resubscribing.
+  const fallbackQuiz = useRef(detail?.quiz);
+  useEffect(() => {
+    fallbackQuiz.current = detail?.quiz;
+  }, [detail?.quiz]);
+
   useEffect(() => {
     if (!id) {
       setQuizLoading(false);
@@ -2014,7 +2061,7 @@ export default function TailgateDetails() {
       return;
     }
 
-    if (!detail || detail.visibilityType !== "private") {
+    if (detail?.visibilityType !== "private") {
       setQuizLoading(false);
       setQuizError(null);
       setQuizDocId(null);
@@ -2040,9 +2087,9 @@ export default function TailgateDetails() {
       quizzesCollection,
       (snapshot) => {
         if (snapshot.empty) {
-          const fallbackQuestions = detail.quiz?.questions ?? [];
+          const fallbackQuestions = fallbackQuiz.current?.questions ?? [];
           setQuizDocId(null);
-          setQuizTitle(detail.quiz?.title ?? "");
+          setQuizTitle(fallbackQuiz.current?.title ?? "");
           setQuizTitleError("");
           setQuizQuestions(
             fallbackQuestions.length > 0 ? fallbackQuestions : [createEmptyQuizQuestion([])]
@@ -2095,7 +2142,7 @@ export default function TailgateDetails() {
 
   useEffect(() => {
     if (!showQuizEditor) return;
-    quizSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    quizSectionRef.current?.scrollIntoView({ behavior: eventScrollBehavior(), block: "start" });
   }, [showQuizEditor]);
 
   useEffect(() => {
@@ -3252,7 +3299,7 @@ export default function TailgateDetails() {
     setInlineEditError(null);
   };
 
-  const openInlineEventEditor = (scrollToSection = false) => {
+  const openInlineEventEditor = useCallback((scrollToSection = false) => {
     if (!detail) return;
     if (status === "cancelled") {
       setInlineEditError("Cancelled events can't be edited.");
@@ -3267,13 +3314,10 @@ export default function TailgateDetails() {
     setIsInlineEditing(true);
     if (scrollToSection) {
       requestAnimationFrame(() => {
-        eventSnapshotSectionRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "start"
-        });
+        jumpToPanel(editSectionRef.current ?? eventSnapshotSectionRef.current);
       });
     }
-  };
+  }, [detail, status]);
 
   useEffect(() => {
     if (handledEditRouteRef.current || !detail || !isHostUser) return;
@@ -3283,7 +3327,16 @@ export default function TailgateDetails() {
 
     handledEditRouteRef.current = true;
     openInlineEventEditor(true);
-  }, [detail, isHostUser, location.search]);
+  }, [detail, isHostUser, location.search, openInlineEventEditor]);
+
+  useEffect(() => {
+    if (!canManageGuestInvites || loading || error) return;
+    const panel = new URLSearchParams(location.search).get("panel");
+    if (panel !== "guests" && panel !== "invite") return;
+    const target = panel === "invite" ? inviteSectionRef : attendeeSectionRef;
+    const frame = requestAnimationFrame(() => jumpToPanel(target.current));
+    return () => cancelAnimationFrame(frame);
+  }, [canManageGuestInvites, detail?.id, error, loading, location.search]);
 
   const cancelInlineEventEditor = () => {
     if (!detail) return;
@@ -4284,15 +4337,19 @@ export default function TailgateDetails() {
   };
 
   const scrollToAttendees = () => {
-    attendeeSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    jumpToPanel(attendeeSectionRef.current);
+  };
+
+  const scrollToInvites = () => {
+    jumpToPanel(inviteSectionRef.current);
   };
 
   const scrollToTimeline = () => {
-    timelineSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    timelineSectionRef.current?.scrollIntoView({ behavior: eventScrollBehavior(), block: "start" });
   };
 
   const scrollToQuiz = () => {
-    quizSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    quizSectionRef.current?.scrollIntoView({ behavior: eventScrollBehavior(), block: "start" });
   };
 
   const updateQuizQuestionText = (text: string) => {
@@ -5297,10 +5354,10 @@ export default function TailgateDetails() {
 
   const cancelTailgateModal =
     isHostUser && detail && isCancelTailgateModalOpen ? (
-      <div className="create-wizard-modal-overlay" role="dialog" aria-modal="true">
+      <div className="create-wizard-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="cancel-event-heading">
         <div className="create-wizard-modal tailgate-details-cancel-modal">
           <div className="create-wizard-modal-header">
-            <h3>Cancel tailgate?</h3>
+            <h3 id="cancel-event-heading">Cancel tailgate?</h3>
             <button
               type="button"
               className="ghost-button"
@@ -5457,7 +5514,7 @@ export default function TailgateDetails() {
         </section>
       ) : (
         <section
-          className={`tailgate-details-stack${isHostUser ? " tailgate-host-command-layout" : ""}${
+          className={`season-event tailgate-details-stack${isHostUser ? " tailgate-host-command-layout" : ""}${
             showTicketPurchase &&
             Boolean(selectedTicketType) &&
             !isSoldOut &&
@@ -5465,7 +5522,7 @@ export default function TailgateDetails() {
               ? " has-sticky-cart"
               : ""
           }${!isHostUser ? " tailgate-details-guest-view" : ""}${
-            !isHostUser && activeCoverImageUrl ? " has-cover" : ""
+            !isHostUser ? " has-cover" : ""
           }`}
         >
           {checkoutResult === "success" ? (
@@ -5510,6 +5567,11 @@ export default function TailgateDetails() {
             >
               {cancelTailgateFeedback.text}
             </section>
+          ) : null}
+          {!isHostUser && !activeCoverImageUrl ? (
+            <div className="tailgate-details-card tailgate-details-carousel-card season-cover" aria-hidden="true">
+              <img src="/images/discover-community.jpg" alt="" />
+            </div>
           ) : null}
           {activeCoverImageUrl ? (
             <article
@@ -5623,10 +5685,11 @@ export default function TailgateDetails() {
                   <div className="tailgate-details-hero-top">
                     <div>
                       <p className="tailgate-details-eyebrow">Event command center</p>
-                      <h2>{detail.eventName}</h2>
                       <p className="tailgate-details-subtitle">
-                        {formatDateTimeRange(detail.startDateTime, detail.endDateTime, detail.timeZone)}
+                        <IconCalendar size={18} aria-hidden="true" />
+                        <span>{formatDateTimeRange(detail.startDateTime, detail.endDateTime, detail.timeZone)}</span>
                       </p>
+                      <h2>{detail.eventName}</h2>
                     </div>
                     <div className="tailgate-details-status-wrap">
                       <span className="chip chip-outline">
@@ -5636,16 +5699,27 @@ export default function TailgateDetails() {
                     </div>
                   </div>
                   <p className="tailgate-details-meta">
-                    <strong>Location:</strong> {locationLabel}
+                    <IconLocation size={18} aria-hidden="true" />
+                    <span>{locationLabel}</span>
                   </p>
                   <div className="tailgate-details-hero-utility-row">
                     <div className="tailgate-details-hero-host">
-                      <span className="tailgate-details-hero-host-label">Hosted by</span>
-                      <strong>{hostDisplayName}</strong>
+                      <IconUser size={18} aria-hidden="true" />
+                      <span>Hosted by {hostDisplayName}</span>
                     </div>
+                    {canManageGuestInvites ? (
+                      <div className="season-guest-actions">
+                        <button type="button" className="secondary-button" onClick={scrollToAttendees}>
+                          <IconUser aria-hidden="true" /> Guest list
+                        </button>
+                        <button type="button" className="primary-button" onClick={scrollToInvites}>
+                          <IconMessage aria-hidden="true" /> Invite guests
+                        </button>
+                      </div>
+                    ) : null}
                     <div className="tailgate-command-utility-actions">
                       {canOpenMaps ? (
-                        <button className="primary-button" onClick={openMaps}>
+                        <button className="secondary-button" onClick={openMaps}>
                           Open maps
                         </button>
                       ) : null}
@@ -5673,8 +5747,7 @@ export default function TailgateDetails() {
                 </section>
 
                 <aside className="tailgate-command-panel tailgate-command-center-stats">
-                  <p className="tailgate-command-kicker">Live numbers</p>
-                  <h3>At a glance</h3>
+                  <h3>{canManageGuestInvites ? "Guest overview" : detail.visibilityType === "open_paid" ? "Ticket sales" : "Attendance"}</h3>
                   <div className="tailgate-details-metric-grid">
                     {detail.visibilityType === "open_paid" ? (
                       <>
@@ -5732,7 +5805,6 @@ export default function TailgateDetails() {
                     <div className="tailgate-command-guest-preview">
                       <div className="tailgate-command-guest-preview-header">
                         <div>
-                          <p>Guest list</p>
                           <strong>{attendeeSummaryLabel}</strong>
                         </div>
                         <button type="button" className="link-button" onClick={scrollToAttendees}>
@@ -5749,7 +5821,7 @@ export default function TailgateDetails() {
                               return (
                                 <div className="tailgate-command-guest-preview-row" key={attendee.id}>
                                   <span className="tailgate-command-guest-preview-avatar" aria-hidden="true">
-                                    {attendee.name.charAt(0).toUpperCase()}
+                                    {guestInitials(attendee.name)}
                                   </span>
                                   <span>{attendee.name}</span>
                                   <span className={`chip ${meta.className}`}>{meta.label}</span>
@@ -5771,7 +5843,7 @@ export default function TailgateDetails() {
                     <div>
                       <h2>Run The Event</h2>
                       <p className="section-subtitle">
-                        Operations, guest management, and live event controls.
+                        Manage your tailgate and stay in touch with guests.
                       </p>
                     </div>
                   </div>
@@ -5787,7 +5859,7 @@ export default function TailgateDetails() {
                       </span>
                       <span className="tailgate-command-action-copy">
                         <strong>{isInlineEditing ? "Editing event" : "Edit event"}</strong>
-                        <small>Update title, kickoff, pricing, and host notes.</small>
+                        <small>Details, date and time</small>
                       </span>
                     </button>
                     {isEventHost ? (
@@ -5802,7 +5874,7 @@ export default function TailgateDetails() {
                         </span>
                         <span className="tailgate-command-action-copy">
                           <strong>{copyEventSaving ? "Copying event..." : "Copy event"}</strong>
-                          <small>Duplicate details, tickets, photos, schedule, and quiz.</small>
+                          <small>Reuse this setup for another event</small>
                         </span>
                       </button>
                     ) : null}
@@ -5818,21 +5890,7 @@ export default function TailgateDetails() {
                         </span>
                         <span className="tailgate-command-action-copy">
                           <strong>Check-in</strong>
-                          <small>Handle arrivals and ticket validation.</small>
-                        </span>
-                      </button>
-                    ) : canShowWhosComingSection ? (
-                      <button
-                        type="button"
-                        className="tailgate-command-action-card"
-                        onClick={scrollToAttendees}
-                      >
-                        <span className="tailgate-command-action-icon" aria-hidden="true">
-                          <IconUser size={16} />
-                        </span>
-                        <span className="tailgate-command-action-copy">
-                          <strong>Guest list</strong>
-                          <small>Review invites, RSVPs, and attendance trends.</small>
+                          <small>Verify guest tickets</small>
                         </span>
                       </button>
                     ) : null}
@@ -5861,7 +5919,7 @@ export default function TailgateDetails() {
                             ? "Adding schedule..."
                             : "Add schedule"}
                         </strong>
-                        <small>Shape the run of show guests will follow.</small>
+                        <small>Set the timeline for game day</small>
                       </span>
                     </button>
                     {detail.visibilityType === "private" ? (
@@ -5881,7 +5939,7 @@ export default function TailgateDetails() {
                         </span>
                         <span className="tailgate-command-action-copy">
                           <strong>{hasSavedQuiz ? "Edit quiz" : "Add quiz"}</strong>
-                          <small>Create private trivia and pregame engagement.</small>
+                          <small>Set up trivia for your guests</small>
                         </span>
                       </button>
                     ) : null}
@@ -5895,7 +5953,7 @@ export default function TailgateDetails() {
                       </span>
                       <span className="tailgate-command-action-copy">
                         <strong>Event feed</strong>
-                        <small>Post updates and keep everyone synced in real time.</small>
+                        <small>Share updates and photos</small>
                       </span>
                     </button>
                     {isHostUser ? (
@@ -5919,7 +5977,7 @@ export default function TailgateDetails() {
                               ? "Close message composer"
                               : "Message attendees"}
                           </strong>
-                          <small>Send a one-time SMS update to everyone attending.</small>
+                          <small>Text everyone attending</small>
                         </span>
                       </button>
                     ) : null}
@@ -5934,7 +5992,7 @@ export default function TailgateDetails() {
                       </span>
                       <span className="tailgate-command-action-copy">
                         <strong>{pinning ? "Dropping pin..." : "Pin location"}</strong>
-                        <small>Share the exact meetup point from your current location.</small>
+                        <small>Share your current location</small>
                       </span>
                     </button>
                   </div>
@@ -6166,12 +6224,12 @@ export default function TailgateDetails() {
                   </button>
                 </section>
 
-                <section className="tailgate-command-panel">
+                <section className="tailgate-command-panel" ref={editSectionRef} tabIndex={-1} aria-label="Event details">
                   <div className="section-header">
                     <div>
                       <h2>Event Brief</h2>
                       <p className="section-subtitle">
-                        Core details, host-facing setup, and what guests will see.
+                        Review the details your guests see.
                       </p>
                     </div>
                     <button
@@ -6364,16 +6422,14 @@ export default function TailgateDetails() {
             </article>
           ) : (
             <article className="tailgate-details-hero">
-              <p className="tailgate-details-eyebrow">Game-day experience</p>
-              <div className="tailgate-details-hero-top">
-                <div>
-                  <h2>{detail.eventName}</h2>
-                </div>
-                <div className="tailgate-details-status-wrap">
-                  <span className="chip chip-outline">{getVisibilityLabel(detail.visibilityType)}</span>
-                  {status ? <span className={`chip chip-status chip-${status}`}>{status}</span> : null}
-                </div>
+              <div className="season-event-type">
+                <span>{getVisibilityLabel(detail.visibilityType)}</span>
+                {showTicketPurchase ? <strong>{ticketInfoLabel}</strong> : null}
+                {status && status !== "upcoming" ? (
+                  <span className={`chip chip-status chip-${status}`}>{status}</span>
+                ) : null}
               </div>
+              <h2>{detail.eventName}</h2>
               <div className="tailgate-details-hero-facts">
                 <p className="tailgate-details-subtitle">
                   <IconCalendar size={20} />
@@ -6393,12 +6449,8 @@ export default function TailgateDetails() {
                   <strong>{publicHostDisplayName}</strong>
                 </span>
               </div>
-              {showTicketPurchase ? (
-                <div className="tailgate-details-hero-ticket-summary">
-                  <span>Tickets</span>
-                  <strong>{ticketInfoLabel}</strong>
-                  <small>{isSoldOut ? "Sold out" : isTicketSalesClosed ? "Sales closed" : "Secure checkout"}</small>
-                </div>
+              {showTicketPurchase && (isSoldOut || isTicketSalesClosed) ? (
+                <strong>{isSoldOut ? "Sold out" : "Sales closed"}</strong>
               ) : null}
               <div className="tailgate-details-hero-actions">
                 {showGuestRsvpSection || showOpenFreeRsvpSection || showTicketPurchase ? (
@@ -6407,7 +6459,7 @@ export default function TailgateDetails() {
                     className="primary-button tailgate-details-primary-action"
                     onClick={() =>
                       participationSectionRef.current?.scrollIntoView({
-                        behavior: "smooth",
+                        behavior: eventScrollBehavior(),
                         block: "center"
                       })
                     }
@@ -6883,9 +6935,9 @@ export default function TailgateDetails() {
                     Sign in to RSVP
                   </button>
                 )}
-                {rsvpError ? <p className="tailgate-details-ticket-error">{rsvpError}</p> : null}
+                {rsvpError ? <p className="tailgate-details-ticket-error" role="alert">{rsvpError}</p> : null}
                 {rsvpSuccess ? (
-                  <p className="tailgate-details-inline-editor-success">{rsvpSuccess}</p>
+                  <p className="tailgate-details-inline-editor-success" role="status">{rsvpSuccess}</p>
                 ) : null}
               </div>
             ) : null}
@@ -6909,17 +6961,19 @@ export default function TailgateDetails() {
                 {user ? (
                   <>
                     <div className="tailgate-details-open-free-qty">
-                      <p className="input-label">How many are coming?</p>
+                      <label className="input-label" htmlFor="rsvp-party-size">How many are coming?</label>
                       <div className="tailgate-details-open-free-qty-row">
                         <button
                           type="button"
                           className="secondary-button"
+                          aria-label="Decrease party size"
                           onClick={() => adjustOpenFreePartySize(-1)}
                           disabled={openFreePartySize <= 1 || rsvpSaving}
                         >
                           -
                         </button>
                         <input
+                          id="rsvp-party-size"
                           className="text-input tailgate-details-open-free-input"
                           inputMode="numeric"
                           value={String(openFreePartySize)}
@@ -6929,6 +6983,7 @@ export default function TailgateDetails() {
                         <button
                           type="button"
                           className="secondary-button"
+                          aria-label="Increase party size"
                           onClick={() => adjustOpenFreePartySize(1)}
                           disabled={
                             openFreePartySize >= MAX_OPEN_FREE_PARTY_SIZE || rsvpSaving
@@ -6967,9 +7022,9 @@ export default function TailgateDetails() {
                     Sign in to RSVP
                   </button>
                 )}
-                {rsvpError ? <p className="tailgate-details-ticket-error">{rsvpError}</p> : null}
+                {rsvpError ? <p className="tailgate-details-ticket-error" role="alert">{rsvpError}</p> : null}
                 {rsvpSuccess ? (
-                  <p className="tailgate-details-inline-editor-success">{rsvpSuccess}</p>
+                  <p className="tailgate-details-inline-editor-success" role="status">{rsvpSuccess}</p>
                 ) : null}
               </div>
             ) : null}
@@ -6980,8 +7035,7 @@ export default function TailgateDetails() {
                   <span className="chip chip-upcoming">{ticketInfoLabel}</span>
                 </div>
                 <p className="tailgate-details-ticket-copy">
-                  Review the ticket options below. Quantity and checkout stay pinned at the
-                  bottom while you browse.
+                  Review the options, then choose your ticket type and quantity below.
                 </p>
                 {ticketInfoMeta ? (
                   <p className="tailgate-details-ticket-copy tailgate-details-ticket-copy-secondary">
@@ -7007,7 +7061,7 @@ export default function TailgateDetails() {
                         </div>
                         <span>
                           {ticketTypeOption.description?.trim() ||
-                            "Choose this option from the checkout bar to continue."}
+                            "Select a ticket type below to continue."}
                         </span>
                       </div>
                       <div className="tailgate-details-ticket-type-card-meta">
@@ -7019,19 +7073,10 @@ export default function TailgateDetails() {
                     </div>
                   ))}
                 </div>
-                {selectedTicketType && !isSoldOut ? (
-                  <div className="tailgate-details-ticket-selected">
-                    <div className="tailgate-details-ticket-selected-copy">
-                      <strong>Checkout selection</strong>
-                      <span>
-                        {selectedTicketType.name} · {formatCurrencyFromCents(selectedTicketPriceCents)}
-                      </span>
-                    </div>
-                    <div className="tailgate-details-ticket-selected-meta">
-                      <strong>Use the sticky bar</strong>
-                      <span>Change ticket type and quantity below.</span>
-                    </div>
-                  </div>
+                {selectedTicketType && !isSoldOut && !isTicketSalesClosed && !isEmbeddedMapPanel ? (
+                  <button type="button" className="link-button" onClick={() => document.getElementById("sticky-ticket-type-select")?.focus()}>
+                    Choose ticket type and quantity
+                  </button>
                 ) : null}
                 <p className="tailgate-details-ticket-copy">{ticketStatusMessage}</p>
                 {ticketTotalLabel && !isSoldOut ? (
@@ -7566,7 +7611,7 @@ export default function TailgateDetails() {
               <div className="tailgate-details-map-placeholder">
                 {MAPS_API_KEY
                   ? `No coordinates yet. ${locationFallbackNote}. Host can drop an exact location pin from Host Controls.`
-                  : "Set MAPS_API_KEY to preview Google Maps for this tailgate."}
+                  : "Map preview unavailable."}
               </div>
             )}
             {canOpenMaps ? (
@@ -7581,18 +7626,18 @@ export default function TailgateDetails() {
               className={`tailgate-details-card${
                 isHostUser ? " tailgate-host-dashboard-card tailgate-host-attendees-card" : ""
               }`}
-              ref={attendeeSectionRef}
+              aria-label={isHostUser ? "Guest list" : "Who's going"}
             >
               <div className="section-header">
                 <div>
-                  <h2>{isHostUser ? "Guest List" : "Who's Going"}</h2>
+                  <h2>{isHostUser ? "Invitations" : "Who's Going"}</h2>
                   <p className="section-subtitle">
-                    {isHostUser ? "Invites, RSVPs, and attendance control." : "Filter by RSVP status."}
+                    {isHostUser ? "Invite guests and track their replies." : "Filter by RSVP status."}
                   </p>
                 </div>
               </div>
               {isHostUser ? (
-                <div className="tailgate-details-attendee-invite">
+                <div className="tailgate-details-attendee-invite" role="group" aria-label="Invite guests" ref={inviteSectionRef} tabIndex={-1}>
                   {canManageGuestInvites ? (
                     <>
                       {detail.inviteDeliveryMode === "manual" ? (
@@ -7617,7 +7662,7 @@ export default function TailgateDetails() {
                         <div>
                           <p className="tailgate-details-attendee-invite-title">Invite guest</p>
                           <p className="tailgate-details-attendee-invite-copy">
-                            Add invitees directly from the event details screen.
+                            Add a phone number or email so your guest can receive an invitation.
                           </p>
                         </div>
                       </div>
@@ -7668,7 +7713,7 @@ export default function TailgateDetails() {
                         </label>
                       </div>
                       <div className="tailgate-details-attendee-invite-actions">
-                        <div className="tailgate-details-attendee-invite-feedback">
+                        <div className="tailgate-details-attendee-invite-feedback" role="status">
                           {guestInviteError ? (
                             <p className="tailgate-details-ticket-error">{guestInviteError}</p>
                           ) : null}
@@ -7695,10 +7740,13 @@ export default function TailgateDetails() {
                   )}
                 </div>
               ) : null}
-              <div className="tailgate-details-attendee-browser">
+              <div className="tailgate-details-attendee-browser" role="group" aria-label="Guest list" ref={attendeeSectionRef} tabIndex={-1}>
                 <div className="tailgate-details-attendee-controls">
                   <div className="tailgate-details-attendee-toolbar">
-                    <p className="tailgate-details-attendee-summary">{attendeeSummaryLabel}</p>
+                    <div>
+                      <h3>Guest list</h3>
+                      <p className="tailgate-details-attendee-summary">{attendeeSummaryLabel}</p>
+                    </div>
                     <label className="input-group tailgate-details-attendee-search-group">
                       <span className="input-label">Search guests</span>
                       <input
@@ -7721,6 +7769,8 @@ export default function TailgateDetails() {
                         className={`tailgate-details-filter-chip${
                           attendeeFilter === filter.key ? " is-active" : ""
                         }`}
+                        type="button"
+                        aria-pressed={attendeeFilter === filter.key}
                         onClick={() => setAttendeeFilter(filter.key)}
                       >
                         {filter.label}
@@ -7745,6 +7795,9 @@ export default function TailgateDetails() {
                       .join(" · ");
                     return (
                       <div className="tailgate-details-attendee-row" key={attendee.id}>
+                        <span className="tailgate-command-guest-preview-avatar" aria-hidden="true">
+                          {guestInitials(attendee.name)}
+                        </span>
                         <div>
                           <p className="tailgate-details-attendee-name">{attendee.name}</p>
                           {attendeeMeta ? (
@@ -7776,7 +7829,7 @@ export default function TailgateDetails() {
     !isSoldOut &&
     !isTicketSalesClosed ? (
       <div
-        className={`tailgate-details-sticky-cart${user ? " is-app-shell" : " is-public-shell"}`}
+        className={`season-cart tailgate-details-sticky-cart${user ? " is-app-shell" : " is-public-shell"}`}
       >
         <div className="tailgate-details-sticky-cart-inner">
           <div className="tailgate-details-sticky-cart-controls">
@@ -7856,8 +7909,8 @@ export default function TailgateDetails() {
             </div>
           ) : null}
           <div className="tailgate-details-sticky-cart-summary">
-            <div className="tailgate-details-sticky-cart-copy">
-              <p className="tailgate-details-sticky-cart-kicker">Ready to checkout</p>
+            <div className="tailgate-details-sticky-cart-copy" aria-live="polite" aria-atomic="true">
+              <p className="tailgate-details-sticky-cart-kicker">Total</p>
               <strong>{ticketTotalLabel ?? formatCurrencyFromCents(selectedTicketPriceCents)}</strong>
               <span>
                 {selectedTicketType.name} · {formatCurrencyFromCents(selectedTicketPriceCents)} each
@@ -7953,7 +8006,7 @@ export default function TailgateDetails() {
               <strong>{detail?.draftInvitees?.length} invitation{detail?.draftInvitees?.length === 1 ? " has" : "s have"} not been sent</strong>
               <p>These guests are saved in your queue and have not been notified. Review the list and send invitations when you’re ready.</p>
             </div>
-            <button type="button" className="primary-button" onClick={scrollToAttendees}>
+            <button type="button" className="primary-button" onClick={scrollToInvites}>
               Review &amp; send invitations
             </button>
           </section>

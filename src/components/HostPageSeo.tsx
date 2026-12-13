@@ -18,7 +18,7 @@ export function HostPageSeo({ profile }: { profile: PublicHostProfile }) {
       profile.description?.replace(/\s+/g, " ").trim().slice(0, 160) ||
       `Find upcoming tailgates hosted by ${profile.displayName} on TailgateTime. View events, tickets, locations, and more.`;
     const canonical = `${window.location.origin}/hosts/${profile.slug}`;
-    const image = profile.coverImageUrl || profile.logoUrl || `${window.location.origin}/ttnobg.png`;
+    const image = profile.coverImageUrl || profile.logoUrl || `${window.location.origin}/images/discover-community.jpg`;
 
     document.title = title;
     upsertMeta('meta[name="description"]', { name: "description" }, description);

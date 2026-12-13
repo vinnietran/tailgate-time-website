@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { onAuthStateChanged, User } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
-import { mockUser } from "../data/mockUser";
+import { localPreview, mockUser } from "../data/mockUser";
 import { debugAuthLog } from "../utils/debug";
 
 type AuthContextValue = {
@@ -53,7 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (!auth) {
-      if (import.meta.env.DEV) {
+      if (localPreview && window.sessionStorage.getItem("tt.mock.guest") !== "1") {
         setUser(mockUser);
         debugAuthLog("fallback:mock-user", { uid: mockUser.uid });
       }
@@ -66,10 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(currentUser);
       setLoading(false);
       void loadAdminAccess(currentUser);
-      debugAuthLog("state-changed", {
-        uid: currentUser?.uid ?? null,
-        email: currentUser?.email ?? null
-      });
+      debugAuthLog("state-changed", { signedIn: Boolean(currentUser) });
     });
 
     return () => unsubscribe();

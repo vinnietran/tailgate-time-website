@@ -1,3 +1,4 @@
+import { IconFacebook, IconInstagram } from "./Icons";
 import { Link } from "react-router-dom";
 
 export default function SiteFooter() {
@@ -12,6 +13,10 @@ export default function SiteFooter() {
         <Link to="/vs/gatherly">vs Gatherly</Link><Link to="/vs/eventbrite">vs Eventbrite</Link>
         <a href="/privacy-policy.html">Privacy</a>
         <a href="/terms.html">Terms</a>
+      </div>
+      <div className="foot-social">
+        <a href="https://www.instagram.com/tailgatetime25/" aria-label="TailgateTime on Instagram" rel="noopener noreferrer" target="_blank"><IconInstagram /></a>
+        <a href="https://www.facebook.com/profile.php?id=61577940414994" aria-label="TailgateTime on Facebook" rel="noopener noreferrer" target="_blank"><IconFacebook /></a>
       </div>
       <p className="site-footer-legal">&copy; 2026 TailgateTime. All rights reserved.</p>
     </footer>

@@ -1,3 +1,4 @@
+import { getEventStatus } from "../utils/tailgate";
 import { validTimeZone } from "../utils/eventTimeZone";
 import { useEffect, useState } from "react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
@@ -422,6 +423,8 @@ function normalizeTailgate(id: string, data: Record<string, unknown>): TailgateE
     hostUserId,
     name: firstString(data.name, data.eventName, data.title) ?? "Untitled Tailgate",
     visibilityType: deriveVisibilityType(data),
+    coverImageUrl: firstString(data.coverImageUrl, data.coverPhotoUrl, data.heroImageUrl,
+      data.bannerImageUrl, data.imageUrl, asRecord(data.cover)?.url, asRecord(data.media)?.coverImageUrl),
     timeZone: validTimeZone(data.timeZone),
     startDateTime: pickDate(data),
     endDateTime: pickEndDate(data),
@@ -690,12 +693,12 @@ export function useDashboardTailgates(userId?: string) {
   const now = new Date();
   const upcomingTailgates = sortDashboardUpcoming(
     tailgates.filter(
-      (tailgate) => tailgate.startDateTime >= now && !isCancelledStatus(tailgate.status)
+      (tailgate) => ["upcoming", "live"].includes(getEventStatus(tailgate, now))
     )
   );
   const pastTailgates = sortDashboardPast(
     tailgates.filter(
-      (tailgate) => tailgate.startDateTime < now || isCancelledStatus(tailgate.status)
+      (tailgate) => ["past", "cancelled"].includes(getEventStatus(tailgate, now))
     )
   );
   const hostingCount = tailgates.filter((tailgate) => tailgate.relationship === "hosting").length;

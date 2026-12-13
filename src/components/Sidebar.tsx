@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import tailgateTimeLogo from "../../ttnobg.png";
 import {
   IconChartBars,
   IconChevronLeft,
@@ -21,32 +20,38 @@ type SidebarNavItem =
     to: string;
     label: string;
     icon: React.ReactNode;
+    compact: string;
   };
 
 const navItems: SidebarNavItem[] = [
   {
     to: "/dashboard",
     label: "My Tailgates",
+    compact: "Home",
     icon: <IconDashboard size={18} />
   },
   {
     to: "/discover",
     label: "Discover",
+    compact: "Discover",
     icon: <IconCompass size={18} />
   },
   {
     to: "/tailgates/new",
     label: "Create Tailgate",
+    compact: "Create",
     icon: <IconSpark size={18} />
   },
   {
     to: "/dashboard/host-page",
     label: "Host Page",
+    compact: "Host",
     icon: <IconUser size={18} />
   },
   {
     to: "/account",
     label: "Account & Payouts",
+    compact: "Profile",
     icon: <IconWallet size={18} />
   }
 ];
@@ -70,6 +75,7 @@ export default function Sidebar() {
         {
           to: "/admin/metrics",
           label: "Admin Metrics",
+          compact: "Admin",
           icon: <IconChartBars size={18} />
         }
       ]
@@ -94,16 +100,15 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className={`sidebar ${isCollapsed ? "collapsed" : ""}`}>
+    <aside className={`sidebar gd-side ${isCollapsed ? "collapsed" : ""}`}>
       <div className="sidebar-top">
         <Link to="/" className="logo" aria-label="Go to homepage">
-          <img className="logo-image" src={tailgateTimeLogo} alt="TailgateTime logo" />
+          <img className="logo-image" src="/images/pennant.svg" alt="TailgateTime logo" />
           <div className="logo-copy">
             <p className="logo-title">TailgateTime</p>
           </div>
         </Link>
 
-        <p className="sidebar-section-label">Workspace</p>
         <nav ref={navRef} id="workspace-navigation" className="sidebar-nav" aria-label="Workspace">
           {renderedNavItems.map((item) => (
             <NavLink
@@ -111,19 +116,19 @@ export default function Sidebar() {
               to={item.to}
               end={item.to === "/dashboard"}
               aria-label={item.label}
-              title={isCollapsed ? item.label : undefined}
+              title={item.label}
               className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
             >
               <span className="nav-item-icon" aria-hidden>
                 {item.icon}
               </span>
-                <span className="nav-item-content">
-                  <span className="nav-item-label">{item.label}</span>
-                </span>
+              <span className="nav-item-content">
+                <span className="nav-item-label">{item.label}</span>
+                <span aria-hidden="true" className="gd-short">{item.compact}</span>
+              </span>
             </NavLink>
           ))}
         </nav>
-
       </div>
       <div className="sidebar-bottom">
         <div className="sidebar-social-links" aria-label="Social links">

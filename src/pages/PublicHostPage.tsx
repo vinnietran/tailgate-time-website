@@ -7,7 +7,6 @@ import { getPublicHostPage, trackHostPageEvent } from "../lib/hostProfile";
 import type { PublicHostPageData } from "../types/hostProfile";
 import { formatDateTimeRange } from "../utils/format";
 import { buildTailgatePricingSummary, formatTicketPricingLabel } from "../utils/tailgate";
-import tailgateTimeLogo from "../../ttnobg.png";
 import { paidTailgateLink, trackPaidTailgateImpressions } from "../lib/paidTailgateAnalytics";
 
 export default function PublicHostPage() {
@@ -117,7 +116,7 @@ export function HostPageView({ data, preview = false }: { data: PublicHostPageDa
           <div className="host-public-hero-content">
             <img
               className="host-public-logo"
-              src={profile.logoUrl || tailgateTimeLogo}
+              src={profile.logoUrl || "/images/pennant.svg"}
               alt={`${profile.displayName} logo`}
             />
             <div className="host-public-heading">
@@ -128,7 +127,7 @@ export function HostPageView({ data, preview = false }: { data: PublicHostPageDa
             </div>
             <div className="host-public-hero-actions">
               <a className="host-public-events-cta" href="#host-events">Explore events ↓</a>
-            <button type="button" className="host-public-share" onClick={preview ? undefined : share} disabled={preview}>{shareLabel}</button>
+              <button type="button" className="host-public-share" onClick={preview ? undefined : share} disabled={preview}>{shareLabel}</button>
             </div>
           </div>
         </section>
@@ -165,7 +164,7 @@ export function HostPageView({ data, preview = false }: { data: PublicHostPageDa
                       }); }}
                     >
                       <div className="host-public-event-media">
-                        <img src={event.coverImageUrl || tailgateTimeLogo} alt="" />
+                        <img src={event.coverImageUrl || profile.coverImageUrl || "/images/lot-at-sunset.jpg"} alt="" />
                         <span>{price}</span>
                       </div>
                       <div className="host-public-event-copy">

@@ -35,6 +35,29 @@ test.describe("Host flows", () => {
     await expect(page.getByRole("button", { name: "Text co-host" })).toBeVisible();
   });
 
+  test("private event links focus guest search and invitation tools", async ({ page }) => {
+    await page.goto("/tailgates/tg-003?panel=guests");
+    const guests = page.getByRole("group", { name: "Guest list", exact: true });
+    await expect(guests).toBeFocused();
+    const search = guests.getByRole("textbox", { name: "Search guests" });
+    await search.fill("Attendee 12");
+    await expect(guests.getByText("Attendee 12", { exact: true })).toBeVisible();
+    await expect(guests.getByText("Attendee 1", { exact: true })).toHaveCount(0);
+    await search.fill("");
+    const pending = guests.getByRole("button", { name: /^Pending/ });
+    await pending.click();
+    await expect(pending).toHaveAttribute("aria-pressed", "true");
+    await expect(guests.getByText("No attendees for this filter yet.")).toBeVisible();
+
+    await page.goto("/tailgates/tg-003?panel=invite");
+    const invite = page.getByRole("group", { name: "Invite guests", exact: true });
+    await expect(invite).toBeFocused();
+    await expect(invite.getByRole("textbox", { name: "Guest name" })).toBeVisible();
+    await expect(invite.getByRole("button", { name: "Add guest" })).toBeVisible();
+    await page.getByRole("button", { name: "Guest list", exact: true }).click();
+    await expect(guests).toBeFocused();
+  });
+
   test("paid event details render multiple ticket types", async ({ page }) => {
     await page.goto("/#/tailgates/tg-004");
 

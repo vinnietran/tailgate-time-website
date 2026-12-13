@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { addDoc, collection, doc, getDoc, updateDoc } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
@@ -7,7 +7,7 @@ import EventTimeZoneField from "../components/EventTimeZoneField";
 import { useEventTimeZone } from "../hooks/useEventTimeZone";
 import { deviceTimeZone, dateTimeInputs, eventDateTime, eventEndDateTime, eventTimelineWindow, timeZoneLabel, TIME_ZONE_DATE_ERROR } from "../utils/eventTimeZone";
 import AppShell from "../components/AppShell";
-import { IconLocation } from "../components/Icons";
+import { IconCalendar, IconLocation } from "../components/Icons";
 import {
   formatPriceInput,
   MIN_TICKET_PRICE_CENTS,
@@ -159,14 +159,49 @@ const paidWizardSteps: WizardStep[] = [
   { key: "review", title: "Step 6", subtitle: "Review and Create" }
 ];
 
+function WizardDialog({ children, onDismiss }: { children: React.ReactNode; onDismiss: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    // Close while still attached so the browser can restore focus to the trigger.
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+
+  return (
+    <dialog ref={dialogRef} className="host-dialog" aria-labelledby="host-dialog-title"
+      onCancel={(event) => { event.preventDefault(); onDismiss(); }}>
+      {children}
+    </dialog>
+  );
+}
+
+function AccessIcon({ type }: { type: VisibilityType }) {
+  return (
+    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      {type === "private" ? (
+        <><rect x="2" y="4" width="20" height="16" rx="3" /><path d="m3 6 9 7 9-7" /></>
+      ) : type === "open_free" ? (
+        <><circle cx="12" cy="12" r="10" /><ellipse cx="12" cy="12" rx="4.5" ry="10" /><path d="M2 12h20" /></>
+      ) : (
+        <g transform="rotate(-40 12 12)">
+          <path d="M2 6h20v4a2 2 0 0 0 0 4v4H2v-4a2 2 0 0 0 0-4Z" />
+          <path d="M15 6v12" strokeDasharray="2 3" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
 const visibilityOptions: Array<{
   key: VisibilityType;
   label: string;
   description: string;
 }> = [
-  { key: "private", label: "Invite Only", description: "Only invited guests can join." },
-  { key: "open_free", label: "Open (Free)", description: "Discoverable and free to join." },
-  { key: "open_paid", label: "Open (Paid)", description: "Discoverable with paid tickets." }
+  { key: "private", label: "Invite Only", description: "Only your guests can see and join this tailgate." },
+  { key: "open_free", label: "Open (Free)", description: "Anyone nearby can find it and join for free." },
+  { key: "open_paid", label: "Open (Paid)", description: "Fans can find your tailgate and buy tickets." }
 ];
 
 const visibilityHowItWorks: Record<VisibilityType, { title: string; bullets: string[] }> = {
@@ -191,7 +226,7 @@ const visibilityHowItWorks: Record<VisibilityType, { title: string; bullets: str
       "Anyone nearby can discover and buy tickets to your tailgate.",
       "You earn money per ticket sold.",
       `TailgateTime's standard platform fee is ${STANDARD_PLATFORM_FEE_PERCENT}%.`,
-      `Hosts who sell at least ${EARLY_ADOPTER_MIN_TICKETS_SOLD} tickets for a qualifying event before 10/1/2026 unlock ${EARLY_ADOPTER_PLATFORM_FEE_PERCENT}% immediately, with the promo lasting through one year after that event date.`
+      `The ${EARLY_ADOPTER_PLATFORM_FEE_PERCENT}% early adopter rate applies for one year after a qualifying event with at least ${EARLY_ADOPTER_MIN_TICKETS_SOLD} tickets sold before October 1, 2026.`
     ]
   }
 };
@@ -535,6 +570,8 @@ export default function CreateTailgateWizard() {
 
   const [eventName, setEventName] = useState("");
   const [eventDescription, setEventDescription] = useState("");
+  const [teamName, setTeamName] = useState("");
+  const [stadiumName, setStadiumName] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [eventTime, setEventTime] = useState("");
   const [eventEndTime, setEventEndTime] = useState("");
@@ -559,6 +596,8 @@ export default function CreateTailgateWizard() {
   };
 
   const [visibilityType, setVisibilityType] = useState<VisibilityType>("private");
+  const publicTeam = visibilityType === "private" ? "" : teamName.trim().replace(/\s+/g, " ");
+  const publicStadium = visibilityType === "private" ? "" : stadiumName.trim().replace(/\s+/g, " ");
   const [ticketTypes, setTicketTypes] = useState<EventTicketType[]>([]);
   const [ticketSalesCutoffDaysInput, setTicketSalesCutoffDaysInput] = useState("0");
   const [expectations, setExpectations] = useState<Expectations>(expectationsDefaults);
@@ -606,7 +645,7 @@ export default function CreateTailgateWizard() {
       firebaseFunctions
         ? httpsCallable(firebaseFunctions, "reconcileHostEarlyAdopterPromoEligibility")
         : null,
-    [firebaseFunctions]
+    []
   );
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -690,30 +729,18 @@ export default function CreateTailgateWizard() {
     (key: WizardStep["key"]) => activeWizardSteps.findIndex((step) => step.key === key) + 1,
     [activeWizardSteps]
   );
-  const progressLabel = `${stepIndex + 1} / ${activeWizardSteps.length}`;
+  const progressLabel = `Step ${stepIndex + 1} of ${activeWizardSteps.length}`;
   const stepSubtitle =
     currentStepKey === "invite"
-      ? guestInvitesEnabled
-        ? "Invite Friends + Add-ons"
-        : "Optional Add-ons"
+      ? guestInvitesEnabled ? "Invite guests" : "Add-ons"
       : currentStep.subtitle;
-  const stepGuidance: Record<WizardStep["key"], string> = {
-    type: "Start with your guest list. Choose who can join and how they get in.",
-    tickets: "Build your ticket options, set quantities, and see what you’ll earn.",
-    details: "Give your tailgate a name and a time. Then make it your own with photos and extras.",
-    location: "Help guests find your setup. Search for a venue or enter your meeting spot.",
-    invite: guestInvitesEnabled
-      ? "Bring your people together. Add guests now, or leave the optional extras for later."
-      : "Make game day flow with an optional timeline. You can continue without adding one.",
-    review: "Take one last look. Use an edit shortcut below to make any changes before creating."
-  };
   const stepLabel = (step: WizardStep) => step.key === "invite"
     ? guestInvitesEnabled ? "Guests & extras" : "Extras"
     : ({ type: "Type", tickets: "Tickets", details: "Details", location: "Location", review: "Review" }[step.key]);
 
   useEffect(() => {
     stepHeadingRef.current?.focus({ preventScroll: true });
-    stepHeadingRef.current?.scrollIntoView({ block: "start" });
+    window.scrollTo({ top: 0, behavior: "instant" });
   }, [currentStepKey]);
 
   const minimumEventDateTime = floorToMinute(new Date());
@@ -1089,14 +1116,14 @@ export default function CreateTailgateWizard() {
     }
   };
 
-  const clearFieldError = (key: string) => {
-    if (!errors[key]) return;
+  const clearFieldError = useCallback((key: string) => {
     setErrors((prev) => {
+      if (!prev[key]) return prev;
       const next = { ...prev };
       delete next[key];
       return next;
     });
-  };
+  }, []);
 
   const clearQuizValidation = () => {
     setQuizTitleError("");
@@ -1611,6 +1638,7 @@ export default function CreateTailgateWizard() {
         if (coords) return;
         if (requiresDiscoverableLocation(visibilityType)) {
           setErrors((prev) => ({ ...prev, locationSummary: OPEN_TAILGATE_LOCATION_ERROR }));
+          requestAnimationFrame(() => document.querySelector<HTMLElement>(".create-wizard-body .create-wizard-error")?.scrollIntoView({ block: "center" }));
           return;
         }
       } finally {
@@ -1644,7 +1672,7 @@ export default function CreateTailgateWizard() {
     setTimelineDurationSeconds("0");
     clearFieldError("timelineTitle");
     clearFieldError("timelineStartTime");
-  }, [eventTime, errors]);
+  }, [eventTime, clearFieldError]);
 
   const handleSaveTimelineStep = () => {
     const nextTitle = timelineTitle.trim();
@@ -1896,6 +1924,8 @@ export default function CreateTailgateWizard() {
       eventName: eventName.trim(),
       name: eventName.trim(),
       description: eventDescription.trim(),
+      ...(publicTeam && { teamName: publicTeam }),
+      ...(publicStadium && { stadiumName: publicStadium }),
       visibilityType,
       hasEventFeed: true,
       startDateTime,
@@ -2120,6 +2150,37 @@ export default function CreateTailgateWizard() {
         />
         {errors.eventName ? <p role="alert" className="create-wizard-error">{errors.eventName}</p> : null}
 
+        <label className="input-label" htmlFor="event-description">Description</label>
+        <textarea
+          id="event-description"
+          className="text-input create-wizard-input create-wizard-textarea"
+          value={eventDescription}
+          onChange={(event) => {
+            setEventDescription(event.target.value);
+            clearFieldError("eventDescription");
+          }}
+          placeholder="What should guests know before they arrive?"
+        />
+        {errors.eventDescription ? (
+          <p role="alert" className="create-wizard-error">{errors.eventDescription}</p>
+        ) : null}
+      </div>
+
+      {visibilityType !== "private" && (
+        <div className="create-wizard-card">
+          <div className="create-wizard-card-header"><h2>Help fans find you</h2></div>
+          <p className="create-wizard-detail-copy">These optional details help fans search in Discover.</p>
+          <label className="input-label" htmlFor="event-team">Team or matchup</label>
+          <input id="event-team" className="text-input create-wizard-input" maxLength={80}
+            placeholder="Steelers" value={teamName} onChange={(event) => setTeamName(event.target.value)} />
+          <label className="input-label" htmlFor="event-stadium">Stadium</label>
+          <input id="event-stadium" className="text-input create-wizard-input" maxLength={80}
+            placeholder="Acrisure Stadium" value={stadiumName} onChange={(event) => setStadiumName(event.target.value)} />
+        </div>
+      )}
+
+      <div className="create-wizard-card">
+        <div className="create-wizard-card-header"><h2>Schedule</h2><IconCalendar /></div>
         <div className="create-wizard-date-time">
           <div>
             <label className="input-label" htmlFor="event-date">Date</label>
@@ -2169,21 +2230,9 @@ export default function CreateTailgateWizard() {
         </div>
 
         <EventTimeZoneField zone={eventZone} />
-        <label className="input-label" htmlFor="event-description">Description</label>
-        <textarea
-          id="event-description"
-          className="text-input create-wizard-input create-wizard-textarea"
-          value={eventDescription}
-          onChange={(event) => {
-            setEventDescription(event.target.value);
-            clearFieldError("eventDescription");
-          }}
-          placeholder="Come out to tailgate and get ready for our team to win the home opener!"
-        />
-        {errors.eventDescription ? (
-          <p role="alert" className="create-wizard-error">{errors.eventDescription}</p>
-        ) : null}
+      </div>
 
+      <div className="create-wizard-card">
         <div className="create-wizard-cover-upload">
           <div className="create-wizard-cover-upload-header">
             <div>
@@ -2238,10 +2287,10 @@ export default function CreateTailgateWizard() {
 
       <div className="create-wizard-card">
         <div className="create-wizard-card-header">
-          <h2>Tailgate Details</h2>
+          <h2>What to expect</h2>
         </div>
         <p className="create-wizard-detail-copy">
-          Paint the full tailgate vibe. Choose all options that match what guests will see.
+          Choose what guests can count on at your tailgate.
         </p>
         <div className="create-wizard-detail-groups">
           {expectationGroups.map((group) => (
@@ -2266,7 +2315,7 @@ export default function CreateTailgateWizard() {
                         }))
                       }
                     >
-                      {option.label}
+                      <span aria-hidden="true">{active ? "✓" : "+"}</span> {option.label}
                     </button>
                   );
                 })}
@@ -2285,7 +2334,16 @@ export default function CreateTailgateWizard() {
       </div>
 
       <label className="input-label" htmlFor="location-summary">Location</label>
-      <div className="create-wizard-input-with-icon">
+      <div className="create-wizard-input-with-icon"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setLocationInputFocused(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.currentTarget.querySelector("input")?.focus();
+            setLocationInputFocused(false);
+          }
+        }}>
         <input
           id="location-summary"
           className="text-input create-wizard-input"
@@ -2301,9 +2359,6 @@ export default function CreateTailgateWizard() {
             setLocationInputFocused(true);
           }}
           onFocus={() => setLocationInputFocused(true)}
-          onBlur={() => {
-            window.setTimeout(() => setLocationInputFocused(false), 120);
-          }}
         />
         <IconLocation />
         {locationInputFocused && locationSummary.trim() && MAPS_API_KEY ? (
@@ -2382,49 +2437,43 @@ export default function CreateTailgateWizard() {
   );
 
   const renderStepType = () => (
-    <section className="create-wizard-stack">
-      <div className="create-wizard-card">
-        <div className="create-wizard-card-header">
-          <h2>{`Step ${stepNumberFor("type")}: Tailgate Type`}</h2>
-        </div>
+    <section className="host-access">
+      <div role="radiogroup" aria-label="Who can join?">
         <div className="create-wizard-radio-list">
           {visibilityOptions.map((option) => (
-            <label key={option.key} className={`create-wizard-radio-row ${visibilityType === option.key ? "is-selected" : ""}`}>
-              <input
-                type="radio"
-                name="tailgate-type"
-                aria-label={option.label}
-                checked={visibilityType === option.key}
-                onChange={() => handleVisibilitySelect(option.key)}
-              />
-              <span className="create-wizard-radio-copy">
-                <span className="create-wizard-type-eyebrow">{option.key === "private" ? "Your inner circle" : option.key === "open_free" ? "Build your community" : "Host & earn"}</span>
-                <span className="create-wizard-radio-title-row">
-                  <strong>{option.label}</strong>
-                  <button
-                    type="button"
-                    className="link-button create-wizard-radio-link"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      setTypeInfoVisible(option.key);
-                    }}
-                  >
-                    How it works
-                  </button>
+            <div key={option.key} className={`host-access-choice ${visibilityType === option.key ? "is-selected" : ""}`}>
+              <label>
+                <input
+                  type="radio"
+                  name="tailgate-type"
+                  aria-label={option.label}
+                  aria-describedby={`access-description-${option.key}`}
+                  checked={visibilityType === option.key}
+                  onChange={() => handleVisibilitySelect(option.key)}
+                />
+                <span className="host-access-icon"><AccessIcon type={option.key} /></span>
+                <span>
+                  <strong id={`access-title-${option.key}`}>
+                    {option.label}
+                    {visibilityType === option.key && <span className="host-access-check" aria-hidden="true">✓</span>}
+                  </strong>
+                  <span id={`access-description-${option.key}`} className="create-wizard-radio-help">
+                    {option.description}
+                    {option.key === "open_paid" && (payoutAccountLoading || !payoutReady) && (
+                      <span className="create-wizard-radio-warning">
+                        {payoutAccountLoading ? "Checking payout setup…" : "Requires payout setup"}
+                      </span>
+                    )}
+                  </span>
                 </span>
-                <span className="create-wizard-radio-help">{option.description}</span>
-                {option.key === "open_paid" ? (
-                  payoutAccountLoading ? (
-                    <span className="create-wizard-radio-warning">
-                      Checking payout setup...
-                    </span>
-                  ) : !payoutReady ? (
-                    <span className="create-wizard-radio-warning">Requires payout setup</span>
-                  ) : null
-                ) : null}
-              </span>
-            </label>
+              </label>
+              <button type="button" aria-label="How it works" aria-describedby={`access-title-${option.key}`}
+                title={`How ${option.label} works`} onClick={() => setTypeInfoVisible(option.key)}>
+                <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8v.1" />
+                </svg>
+              </button>
+            </div>
           ))}
         </div>
         {errors.visibilityType ? (
@@ -2436,7 +2485,9 @@ export default function CreateTailgateWizard() {
           </p>
         ) : null}
       </div>
-
+      {visibilityType === "private" && (
+        <p className="host-access-hint">Add guests in step {stepNumberFor("invite")}. Send invitations when you create the tailgate or save them for later.</p>
+      )}
     </section>
   );
 
@@ -2789,6 +2840,7 @@ export default function CreateTailgateWizard() {
               <label className="input-label" htmlFor="manual-guest-phone">Guest Phone</label>
               <input
                 id="manual-guest-phone"
+                type="tel"
                 className="text-input create-wizard-input"
                 value={manualGuestPhone}
                 onChange={(event) => {
@@ -2831,23 +2883,16 @@ export default function CreateTailgateWizard() {
             )}
           </div>
         </div>
-      ) : (
-        <div className="create-wizard-card">
-          <div className="create-wizard-card-header">
-            <h2>{`Step ${stepNumberFor("invite")}: Optional Add-ons`}</h2>
-          </div>
-          <p className="meta-muted">
-            Open tailgates do not support manual guest invites.
-          </p>
-        </div>
-      )}
+      ) : null}
 
       <div className="create-wizard-card">
         <div className="create-wizard-card-header">
-          <h2>Optional Add-ons</h2>
+          <h2>{guestInvitesEnabled ? "Optional Add-ons" : `Step ${stepNumberFor("invite")}: Optional Add-ons`}</h2>
         </div>
         <p className="section-subtitle">
-          Select what to include. Leave these off and continue if you do not need them.
+          {guestInvitesEnabled
+            ? "Add a timeline or a quiz for your guests. You can skip both."
+            : "Add a timeline or go straight to review. Once you create your tailgate, share the public link with guests."}
         </p>
         <label className="create-wizard-switch-row">
           <input
@@ -3272,6 +3317,8 @@ export default function CreateTailgateWizard() {
               <dt>Description</dt>
               <dd>{eventDescription || "Not set"}</dd>
             </div>
+            {publicTeam && <div><dt>Team or matchup</dt><dd>{publicTeam}</dd></div>}
+            {publicStadium && <div><dt>Stadium</dt><dd>{publicStadium}</dd></div>}
             <div>
               <dt>Start</dt>
               <dd>{formattedStart}</dd>
@@ -3297,18 +3344,14 @@ export default function CreateTailgateWizard() {
                 <dt>{sendInvitationsLater ? "Saved guests — invitations not sent" : "Invited Guests"}</dt>
                 <dd>
                   {guests.length > 0 ? (
-                    <span className="create-wizard-guest-tooltip" tabIndex={0}>
-                      <span className="create-wizard-guest-tooltip-count">{guests.length}</span>
-                      <span className="create-wizard-guest-tooltip-hint">Hover to view</span>
-                      <span className="create-wizard-guest-tooltip-popover" role="tooltip">
-                        <strong>Invitees</strong>
+                    <details className="host-invitees">
+                      <summary>{guests.length} {guests.length === 1 ? "guest" : "guests"}</summary>
+                      <ul>
                         {invitedGuestNames.map((name, index) => (
-                          <span className="create-wizard-guest-tooltip-name" key={`${name}-${index}`}>
-                            {name}
-                          </span>
+                          <li key={`${name}-${index}`}>{name}</li>
                         ))}
-                      </span>
-                    </span>
+                      </ul>
+                    </details>
                   ) : (
                     "0"
                   )}
@@ -3383,10 +3426,10 @@ export default function CreateTailgateWizard() {
   if (user?.uid && payoutAccountLoading) {
     return (
       <AppShell
+        showHeaderActions={false}
         header={
           <div className="create-wizard-shell-header">
             <h1>Create Tailgate Event</h1>
-            <p>Set the vibe, lock in your lot, and build a game-day setup guests will remember.</p>
           </div>
         }
       >
@@ -3400,19 +3443,16 @@ export default function CreateTailgateWizard() {
 
   return (
     <AppShell
+      showHeaderActions={false}
       header={
         <div className="create-wizard-shell-header">
           <h1>Create Tailgate Event</h1>
-          <p>Set the vibe, lock in your lot, and build a game-day setup guests will remember.</p>
         </div>
       }
     >
       <section className="create-wizard-page create-wizard-modern">
         <div className="create-wizard-progress-shell">
-          <div className="create-wizard-progress-header">
-            <p>{stepSubtitle}</p>
-            <span>{progressLabel}</span>
-          </div>
+          <strong>{progressLabel}</strong>
           <div className="create-wizard-progress-bars" role="progressbar" aria-label="Tailgate creation progress" aria-valuemin={1} aria-valuemax={activeWizardSteps.length} aria-valuenow={stepIndex + 1}>
             {activeWizardSteps.map((step, index) => (
               <div
@@ -3421,6 +3461,7 @@ export default function CreateTailgateWizard() {
               />
             ))}
           </div>
+          <span>{stepSubtitle}</span>
         </div>
 
         <nav className="create-wizard-step-nav" aria-label="Creation steps">
@@ -3428,17 +3469,16 @@ export default function CreateTailgateWizard() {
             <button key={step.key} type="button" aria-current={index === stepIndex ? "step" : undefined}
               disabled={index > stepIndex || saving || advancing}
               onClick={() => setStepIndex(index)}>
-              <span>{index < stepIndex ? "✓" : index + 1}</span>{stepLabel(step)}
+              <span aria-hidden="true">{index < stepIndex ? "✓" : index + 1}</span>
+              <b>{stepLabel(step)}</b>
             </button>
           ))}
         </nav>
         <div className="create-wizard-workspace">
         <div className="create-wizard-main">
-        <div className="create-wizard-step-intro">
-          <p className="create-wizard-eyebrow">LET’S BUILD YOUR GAME DAY</p>
-          <h2 ref={stepHeadingRef} tabIndex={-1}>{stepSubtitle}</h2>
-          <p>{stepGuidance[currentStepKey]}</p>
-        </div>
+        <h2 ref={stepHeadingRef} tabIndex={-1} className={currentStepKey === "type" ? "host-access-question" : "host-visually-hidden"}>
+          {currentStepKey === "type" ? "Who can join?" : `${progressLabel}. ${stepSubtitle}`}
+        </h2>
         <div className="create-wizard-body" aria-busy={advancing || saving}>
           {currentStepKey === "type" ? renderStepType() : null}
           {currentStepKey === "tickets" ? renderStepTickets() : null}
@@ -3452,14 +3492,11 @@ export default function CreateTailgateWizard() {
         {successMessage ? <p className="create-wizard-success">{successMessage}</p> : null}
 
         <div className="create-wizard-footer">
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={stepIndex === 0 || saving || advancing}
-            onClick={handleBack}
-          >
-            Back
-          </button>
+          {stepIndex > 0 && (
+            <button type="button" className="secondary-button" disabled={saving || advancing} onClick={handleBack}>
+              Back
+            </button>
+          )}
           {stepIndex < activeWizardSteps.length - 1 ? (
             <button type="button" className="primary-button" disabled={advancing || (currentStepKey === "location" && eventZone.loading)} onClick={() => void handleNext()}>
               {advancing ? "Checking location…" : currentStepKey === "type"
@@ -3490,28 +3527,27 @@ export default function CreateTailgateWizard() {
         </div>
         <aside className="create-wizard-preview" aria-label="Live event summary">
           <div className="create-wizard-preview-cover">
-            {coverImageDrafts[0] ? <img src={coverImageDrafts[0].previewUrl} alt="Your tailgate cover preview" /> : <span>GOOD TIMES.<br />GREAT COMPANY.<br /><strong>YOUR TAILGATE.</strong></span>}
+            <img src={coverImageDrafts[0]?.previewUrl || "/images/lot-at-sunset.jpg"} alt={coverImageDrafts[0] ? "Your tailgate cover preview" : ""} />
           </div>
           <div className="create-wizard-preview-content">
-            <p className="create-wizard-eyebrow">YOUR EVENT AT A GLANCE</p>
             <span className="create-wizard-preview-badge">{selectedVisibility?.label}</span>
-            <h3>{eventName.trim() || "A game day worth gathering for"}</h3>
+            <h3>{eventName.trim() || "Your tailgate"}</h3>
             <dl>
               <div><dt>When</dt><dd>{eventDate ? toStartDateTime(eventDate, eventTime || "12:00")?.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric", timeZone }) : "Date to be decided"}{eventTime ? ` · ${eventTime}` : ""}<br />{timeZoneLabel(timeZone)}</dd></div>
-              <div><dt>Where</dt><dd>{locationSummary || "Your perfect meeting spot"}</dd></div>
+              <div><dt>Where</dt><dd>{locationSummary || "Location to be decided"}</dd></div>
               <div><dt>{visibilityType === "open_paid" ? "Tickets" : "Entry"}</dt><dd>{visibilityType === "open_paid" ? `${ticketTypes.length} ticket type${ticketTypes.length === 1 ? "" : "s"}` : visibilityType === "private" ? "By invitation" : "Free to join"}</dd></div>
             </dl>
-            <p className="create-wizard-preview-note">Nothing is published until you review and select Create.</p>
+            <p className="create-wizard-preview-note">Review your details before you select Create.</p>
           </div>
         </aside>
         </div>
       </section>
 
       {contactModalOpen && guestInvitesEnabled ? (
-        <div className="create-wizard-modal-overlay" role="dialog" aria-modal="true">
+        <WizardDialog onDismiss={() => setContactModalOpen(false)}>
           <div className="create-wizard-modal">
             <div className="create-wizard-modal-header">
-              <h3>Add Guests</h3>
+              <h3 id="host-dialog-title">Add Guests</h3>
               <button
                 type="button"
                 className="link-button"
@@ -3522,7 +3558,8 @@ export default function CreateTailgateWizard() {
             </div>
             <input
               className="text-input create-wizard-input"
-              placeholder="Search contacts..."
+              placeholder="Search contacts"
+              aria-label="Search contacts"
               value={contactSearch}
               onChange={(event) => setContactSearch(event.target.value)}
             />
@@ -3534,6 +3571,7 @@ export default function CreateTailgateWizard() {
                     key={contact.id}
                     type="button"
                     className={`create-wizard-contact-row ${selected ? "selected" : ""}`}
+                    aria-pressed={selected}
                     onClick={() => toggleContactSelection(contact.id)}
                   >
                     <div>
@@ -3546,17 +3584,17 @@ export default function CreateTailgateWizard() {
               })}
             </div>
             <button type="button" className="primary-button" onClick={applySelectedContacts}>
-              Okay
+              Add selected guests
             </button>
           </div>
-        </div>
+        </WizardDialog>
       ) : null}
 
       {typeInfoVisible ? (
-        <div className="create-wizard-modal-overlay" role="dialog" aria-modal="true">
+        <WizardDialog onDismiss={() => setTypeInfoVisible(null)}>
           <div className="create-wizard-modal create-wizard-payout-modal">
             <div className="create-wizard-modal-header">
-              <h3>{visibilityHowItWorks[typeInfoVisible].title}</h3>
+              <h3 id="host-dialog-title">{visibilityHowItWorks[typeInfoVisible].title}</h3>
               <button
                 type="button"
                 className="link-button"
@@ -3571,24 +3609,16 @@ export default function CreateTailgateWizard() {
                 <li key={bullet}>{bullet}</li>
               ))}
             </ul>
-            <div className="create-wizard-payout-actions">
-              <button
-                type="button"
-                className="primary-button"
-                onClick={() => setTypeInfoVisible(null)}
-              >
-                Close
-              </button>
-            </div>
+
           </div>
-        </div>
+        </WizardDialog>
       ) : null}
 
       {paidFeeModalOpen ? (
-        <div className="create-wizard-modal-overlay" role="dialog" aria-modal="true">
+        <WizardDialog onDismiss={() => setPaidFeeModalOpen(false)}>
           <div className="create-wizard-modal create-wizard-payout-modal">
             <div className="create-wizard-modal-header">
-              <h3>Paid tailgates include a platform fee</h3>
+              <h3 id="host-dialog-title">Paid tailgates include a platform fee</h3>
               <button
                 type="button"
                 className="link-button"
@@ -3634,14 +3664,12 @@ export default function CreateTailgateWizard() {
               </>
             )}
             <p className="create-wizard-payout-copy">
-              That TailgateTime fee includes transaction processing, payout handling, and payment
-              support, so there are no separate processing charges shown to hosts here.
+              The fee includes transaction processing, payouts and payment support.
             </p>
             <p className="create-wizard-payout-copy">
-              Early-adopter promo: hosts who sell at least {EARLY_ADOPTER_MIN_TICKETS_SOLD} tickets
-              for a qualifying event before {PROMO_CUTOFF_DISPLAY} drop to{" "}
-              {EARLY_ADOPTER_PLATFORM_FEE_PERCENT}% immediately, and that rate lasts through one
-              year after the qualifying event date.
+              Hosts who sold at least {EARLY_ADOPTER_MIN_TICKETS_SOLD} tickets for a qualifying
+              event before {PROMO_CUTOFF_DISPLAY} earned the {EARLY_ADOPTER_PLATFORM_FEE_PERCENT}%
+              early adopter rate immediately. It lasts until one year after that event.
             </p>
             {paidTicketEstimate ? (
               <>
@@ -3685,14 +3713,14 @@ export default function CreateTailgateWizard() {
               </button>
             </div>
           </div>
-        </div>
+        </WizardDialog>
       ) : null}
 
       {payoutModalOpen ? (
-        <div className="create-wizard-modal-overlay" role="dialog" aria-modal="true">
+        <WizardDialog onDismiss={() => !payoutSetupLoading && setPayoutModalOpen(false)}>
           <div className="create-wizard-modal create-wizard-payout-modal">
             <div className="create-wizard-modal-header">
-              <h3>Set up payouts for paid tailgates</h3>
+              <h3 id="host-dialog-title">Set up payouts for paid tailgates</h3>
               <button
                 type="button"
                 className="link-button"
@@ -3730,7 +3758,7 @@ export default function CreateTailgateWizard() {
               </button>
             </div>
           </div>
-        </div>
+        </WizardDialog>
       ) : null}
     </AppShell>
   );

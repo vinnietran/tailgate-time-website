@@ -1,0 +1,834 @@
+/* Season 3 event pages share the same solid surfaces as the app's tickets,
+   host tools, and guest list. Keep identity and response colors in both themes. */
+.season-event,
+.season-cart {
+  --event-pad: clamp(16px, 2vw, 26px);
+  --white: var(--gd-ink);
+  --muted: var(--gd-muted);
+  --muted-strong: var(--gd-ink);
+  color: var(--gd-ink);
+  overflow-wrap: anywhere;
+  min-width: 0;
+  gap: 18px;
+}
+
+.season-event :is(article, section, aside, div, label, input, textarea, button),
+.season-cart :is(div, button, span) {
+  min-width: 0;
+}
+
+.season-event :is(button, input, textarea),
+.season-cart button {
+  font: inherit;
+  white-space: normal;
+}
+
+.season-event :is(.tailgate-command-panel, .tailgate-details-card, .tailgate-checkin-card),
+.season-event.tailgate-details-guest-view > .tailgate-details-hero,
+.season-event.tailgate-host-command-layout > .tailgate-host-dashboard-card {
+  --white: var(--gd-ink);
+  --muted: var(--gd-muted);
+  --muted-strong: var(--gd-ink);
+  color-scheme: inherit;
+  padding: var(--event-pad);
+  background: var(--gd-surface);
+  color: var(--gd-ink);
+  border: 0;
+  border-radius: 22px;
+  box-shadow: none;
+  scroll-margin-block-start: 6rem;
+}
+
+.season-event .tailgate-command-center-overview::after,
+.season-event.tailgate-details-guest-view > .tailgate-details-hero::after,
+.season-event .tailgate-host-dashboard-card::before {
+  content: none;
+}
+
+.season-event :is(.tailgate-command-panel, .tailgate-details-card, .tailgate-checkin-card)
+  :is(.section-header, .tailgate-checkin-header) {
+  gap: 12px;
+  flex-flow: row wrap;
+  align-items: center;
+  border-color: var(--gd-line);
+}
+
+.season-event :is(.section-header, .tailgate-checkin-header) > div {
+  flex: 1 1 12rem;
+}
+
+.season-event :is(.tailgate-command-panel, .tailgate-details-card, .tailgate-checkin-card)
+  :is(h2, h3, h4, strong, .input-label, .tailgate-details-attendee-invite-title,
+      .tailgate-details-attendee-name, .tailgate-details-ticket-title, .tailgate-checkin-result-title,
+      .event-feed-post-author, .event-feed-post-text, .event-feed-empty-state-title) {
+  color: var(--gd-ink);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.season-event :is(.tailgate-command-panel, .tailgate-details-card, .tailgate-checkin-card)
+  :is(.section-header h2, .tailgate-checkin-header h2, h3) {
+  font-size: 1.3rem;
+  line-height: 1.2;
+  letter-spacing: -.035em;
+}
+
+.season-event :is(.tailgate-command-panel, .tailgate-details-card, .tailgate-checkin-card)
+  :is(.section-subtitle, .meta-muted, small, .tailgate-details-ticket-copy,
+      .tailgate-details-key-fact-copy > span, .tailgate-details-attendee-summary,
+      .tailgate-details-attendee-meta, .tailgate-details-attendee-invite-copy, .tailgate-details-map-note,
+      .tailgate-checkin-event-meta span, .tailgate-checkin-result-copy,
+      .event-feed-post-time, .event-feed-post-relative, .event-feed-composer-media-label) {
+  font-size: .92rem;
+  line-height: 1.4;
+  color: var(--gd-muted);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.season-event :is(.tailgate-command-panel, .tailgate-details-card) :is(.tailgate-details-description, .tailgate-details-ticket-total) {
+  color: var(--gd-ink);
+  line-height: 1.5;
+}
+
+.season-event :is(.tailgate-command-panel, .tailgate-details-card, .tailgate-details-hero, .tailgate-checkin-card)
+  :is(.primary-button, .secondary-button, .ghost-button, .link-button),
+.season-cart .tailgate-details-sticky-cart-inner :is(.primary-button, .secondary-button) {
+  min-height: 44px;
+  border: 0;
+  border-radius: 14px;
+  box-shadow: none;
+  color: var(--gd-teal);
+  background: var(--gd-raised);
+  padding: .72rem .95rem;
+  font-size: .97rem;
+  font-weight: 650;
+  letter-spacing: -.012em;
+  line-height: 1.25;
+  text-transform: none;
+  white-space: normal;
+}
+
+.season-event :is(.tailgate-command-panel, .tailgate-details-card, .tailgate-details-hero, .tailgate-checkin-card)
+  :is(.link-button, .ghost-button) {
+  background: transparent;
+  padding: .4rem 0;
+}
+
+.season-event :is(.tailgate-command-panel, .tailgate-details-card, .tailgate-details-hero, .tailgate-checkin-card)
+  .primary-button,
+.season-cart .tailgate-details-sticky-cart-inner .primary-button {
+  background: var(--gd-gold);
+  color: var(--gd-on-gold);
+}
+
+.season-event :is(.tailgate-details-card, .tailgate-command-panel, .tailgate-checkin-card)
+  :is(.text-input, .tailgate-details-plus-input, .tailgate-details-open-free-input) {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid var(--gd-line);
+  background: var(--gd-screen);
+  color: var(--gd-ink);
+  border-radius: 13px;
+  font-size: 1rem;
+  box-shadow: none;
+}
+
+.season-event :is(.tailgate-details-card, .tailgate-command-panel, .tailgate-checkin-card)
+  :is(input, textarea)::placeholder {
+  color: var(--gd-muted);
+  opacity: 1;
+}
+
+.season-event :is(.tailgate-command-panel, .tailgate-details-card, .tailgate-checkin-card)
+  :is(.tailgate-details-ticket-error, .tailgate-checkin-feedback-error, .tailgate-command-danger-button,
+      .tailgate-command-cohost-remove) {
+  color: var(--gd-danger);
+}
+
+.season-event :is(.tailgate-command-panel, .tailgate-details-card, .tailgate-checkin-card)
+  :is(.tailgate-details-inline-editor-success, .tailgate-checkin-feedback-success, .tailgate-checkin-result-highlight) {
+  color: var(--gd-success);
+}
+
+.season-event :is(.tailgate-command-panel, .tailgate-details-card, .tailgate-details-hero) .chip {
+  display: inline-flex;
+  align-items: center;
+  background: var(--gd-screen);
+  color: var(--gd-muted);
+  border: none;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: .85rem;
+  white-space: normal;
+}
+
+.season-event :is(.tailgate-details-status-wrap, .tailgate-details-card, .tailgate-command-panel)
+  :is(.chip-upcoming, .chip-live, .chip-going) {
+  color: var(--gd-teal);
+  background: var(--gd-selected);
+}
+
+.season-event :is(.tailgate-details-status-wrap, .tailgate-details-card, .tailgate-command-panel)
+  :is(.chip-cancelled, .chip-not-going) {
+  color: var(--gd-danger);
+}
+
+/* Host summary and actions */
+.season-event .tailgate-command-center-top,
+.season-event .tailgate-command-center-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.season-event .tailgate-command-center-top { align-items: stretch; }
+
+.season-event .tailgate-command-panel.tailgate-command-center-overview {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: var(--event-pad);
+  overflow: visible;
+}
+
+.season-event .tailgate-command-center-overview .tailgate-details-hero-top {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: .75rem;
+  align-items: start;
+}
+
+.season-event .tailgate-command-center-overview .tailgate-details-status-wrap {
+  flex-direction: row;
+  justify-content: flex-start;
+}
+
+.season-event .tailgate-command-center-overview .tailgate-details-eyebrow {
+  color: var(--gd-muted);
+  text-transform: none;
+  font-size: .92rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  margin: 0 0 1rem;
+}
+
+.season-event .tailgate-command-center-overview .tailgate-details-hero-top h2,
+.season-event.tailgate-details-guest-view .tailgate-details-hero h2 {
+  color: var(--gd-ink);
+  font-size: clamp(1.65rem, 2.8vw, 2.35rem);
+  line-height: 1.09;
+  letter-spacing: -.042em;
+  margin: .5rem 0 0;
+}
+
+.season-event .tailgate-details-hero :is(.tailgate-details-meta, .tailgate-details-subtitle),
+.season-event .tailgate-command-center-overview .tailgate-details-hero-host {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: .5rem;
+  color: var(--gd-muted);
+  font-size: 1rem;
+  line-height: 1.35;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.season-event .tailgate-details-hero :is(.tailgate-details-meta, .tailgate-details-subtitle, .tailgate-details-hero-host) svg {
+  flex-shrink: 0;
+  color: inherit;
+}
+
+.season-event .tailgate-command-center-overview .tailgate-details-subtitle {
+  color: var(--gd-teal);
+  font-weight: 650;
+}
+
+.season-event .tailgate-details-hero-utility-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  border: none;
+  gap: 1rem;
+}
+
+.season-event :is(.tailgate-command-utility-actions, .season-guest-actions),
+.season-event.tailgate-details-guest-view .tailgate-details-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  justify-content: flex-start;
+}
+
+.season-event :is(.tailgate-command-utility-actions, .season-guest-actions, .tailgate-details-hero-actions) > button {
+  flex: 1 1 8rem;
+}
+
+.season-event .season-guest-actions .secondary-button,
+.season-event .tailgate-command-action-icon,
+.season-event .tailgate-details-key-fact-icon,
+.season-event .tailgate-details-host-avatar,
+.season-event .tailgate-command-guest-preview-avatar,
+.season-event .tailgate-command-cohost-avatar {
+  background: var(--gd-selected);
+  color: var(--gd-teal);
+}
+
+.season-event :is(.tailgate-command-guest-preview-avatar, .tailgate-command-cohost-avatar) {
+  display: grid;
+  place-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.season-event .tailgate-command-center-stats {
+  gap: 14px;
+  align-content: center;
+}
+
+.season-event .tailgate-command-center-stats .tailgate-details-metric-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.8rem), 1fr));
+  gap: 6px;
+  padding: 6px;
+  border-radius: 17px;
+  background: var(--gd-screen);
+}
+
+.season-event .tailgate-command-center-stats .tailgate-details-metric-card {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: .5rem .25rem;
+  border-radius: 12px;
+  border: none;
+  background: none;
+  text-align: center;
+}
+
+.season-event .tailgate-command-center-stats .tailgate-details-metric-card strong {
+  color: var(--gd-ink);
+  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.season-event .tailgate-command-center-stats .tailgate-details-metric-card p {
+  color: var(--gd-muted);
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: .82rem;
+  margin: 0;
+}
+
+.season-event .tailgate-command-center-stats .tailgate-details-metric-card:first-child { background: var(--gd-teal); }
+
+.season-event .tailgate-command-center-stats .tailgate-details-metric-card:first-child :is(p, strong) {
+  color: var(--gd-on-teal);
+}
+
+.season-event .tailgate-command-guest-preview,
+.season-event .tailgate-command-cohost-details {
+  border-color: var(--gd-line);
+  background: none;
+}
+
+.season-event .tailgate-command-guest-preview .tailgate-command-guest-preview-row,
+.season-event .tailgate-host-attendees-card .tailgate-details-attendee-row,
+.season-event .tailgate-details-attendee-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: .7rem;
+  align-items: center;
+  color: var(--gd-ink);
+  padding: .7rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--gd-line);
+  background: none;
+  line-height: 1.35;
+}
+
+.season-event .tailgate-command-guest-preview-row > span:nth-child(2) {
+  white-space: normal;
+  color: var(--gd-ink);
+  font-size: 1rem;
+}
+
+.season-event .tailgate-command-panel .tailgate-command-action-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0 1rem;
+}
+
+.season-event .tailgate-command-panel .tailgate-command-action-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .8rem;
+  min-height: 70px;
+  padding: .75rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--gd-line);
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.season-event .tailgate-command-action-card::after {
+  content: "";
+  width: .45rem;
+  height: .45rem;
+  border-right: 2px solid var(--gd-muted);
+  border-top: 2px solid var(--gd-muted);
+  transform: rotate(45deg);
+  margin-right: .3rem;
+}
+
+.season-event .tailgate-command-action-card .tailgate-command-action-icon {
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 12px;
+  background: var(--gd-selected);
+  color: var(--gd-teal);
+}
+
+.season-event .tailgate-command-action-card .tailgate-command-action-copy strong {
+  font-size: 1rem;
+  line-height: 1.25;
+}
+
+.season-event .tailgate-command-panel .tailgate-command-action-copy small {
+  display: block;
+  line-height: 1.28;
+  margin-top: 2px;
+  color: var(--gd-muted);
+  font-size: .88rem;
+}
+
+.season-event .tailgate-command-panel :is(.tailgate-command-cohost-header p,
+  .tailgate-command-cohost-empty, .tailgate-command-cohost-compose-copy p,
+  .tailgate-command-cohost-copy span, .tailgate-command-info-grid .tailgate-details-info-card :is(p,span)) {
+  color: var(--gd-muted);
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: .91rem;
+}
+
+.season-event .tailgate-command-panel :is(.tailgate-command-cohost-compose, .tailgate-command-cohost-row,
+  .tailgate-command-danger-button, .tailgate-details-info-card) {
+  background: none;
+  border-color: var(--gd-line);
+  box-shadow: none;
+}
+
+.season-event .tailgate-command-panel .tailgate-command-info-grid .tailgate-details-info-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .25rem;
+  padding: .9rem 0;
+}
+
+.season-event .tailgate-command-panel .tailgate-command-info-grid .tailgate-details-info-card > * {
+  grid-column: 1;
+  grid-row: auto;
+}
+
+.season-event .tailgate-command-panel .tailgate-command-info-grid .tailgate-details-info-card strong {
+  color: var(--gd-ink);
+  font-size: 1rem;
+}
+
+.season-event .tailgate-command-cohost-disclosure {
+  color: var(--gd-teal);
+  background: var(--gd-selected);
+  border: 0;
+  border-radius: 12px;
+  padding: .5rem .7rem;
+}
+
+.season-event .tailgate-command-panel .tailgate-command-danger-button {
+  border: 1px solid var(--gd-line);
+  min-height: 44px;
+  border-radius: 14px;
+}
+
+/* Guest management, editing and invitations */
+.season-event :is(.tailgate-details-attendee-browser, .tailgate-details-attendee-invite) { scroll-margin-top: 6rem; }
+
+.season-event :is(.tailgate-host-dashboard-card, .tailgate-command-panel, .tailgate-details-card, .tailgate-details-hero)
+  :is(.tailgate-details-attendee-invite, .tailgate-details-inline-editor, .tailgate-details-editing-banner,
+      .tailgate-details-host-broadcast, .tailgate-timeline-publish-row, .tailgate-timeline-row,
+      .tailgate-timeline-editor, .tailgate-quiz-editor, .tailgate-details-plus-card,
+      .tailgate-details-inline-ticket-card, .tailgate-details-refund-row, .tailgate-details-map-placeholder) {
+  background: var(--gd-screen);
+  border: 1px solid var(--gd-line);
+  color: var(--gd-ink);
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.season-event .tailgate-host-attendees-card .tailgate-details-attendee-invite-grid,
+.season-event :is(.tailgate-details-inline-ticket-grid, .tailgate-details-inline-editor-grid, .tailgate-timeline-grid) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
+.season-event :is(.tailgate-details-attendee-invite, .tailgate-details-inline-editor, .tailgate-quiz-editor, .tailgate-timeline-editor)
+  .text-input {
+  background: var(--gd-surface);
+}
+
+.season-event .tailgate-details-editing-banner { flex-wrap: wrap; gap: .4rem; }
+.season-event .tailgate-details-editing-banner span { color: var(--gd-muted); text-align: start; }
+.season-event .tailgate-details-inline-ticket-count { color: var(--gd-teal); background: var(--gd-selected); border: none; }
+.season-event .tailgate-details-attendee-invite-feedback { flex-basis: auto; }
+.season-event .tailgate-details-attendee-invite-feedback:empty { display: none; }
+.season-event .tailgate-details-attendee-toolbar h3 { margin: 0 0 .35rem; }
+.season-event .tailgate-details-attendee-controls {
+  position: static;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: .75rem 0;
+}
+
+.season-event .tailgate-details-attendee-browser .tailgate-details-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 17px;
+  background: var(--gd-screen);
+}
+
+.season-event .tailgate-details-attendee-browser .tailgate-details-filter-chip {
+  flex: 1 1 7.5rem;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--gd-muted);
+}
+
+.season-event .tailgate-details-attendee-browser .tailgate-details-filter-chip.is-active {
+  background: var(--gd-teal);
+  color: var(--gd-on-teal);
+}
+
+.season-event .tailgate-details-attendee-browser {
+  background: transparent;
+  max-height: none;
+  overflow: visible;
+  border: none;
+}
+
+.season-event .tailgate-details-attendee-list {
+  background: none;
+  border-color: var(--gd-line);
+}
+
+/* Guest view. Pair event imagery with the title and primary action. */
+.season-event.tailgate-details-guest-view.has-cover {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.season-event.tailgate-details-guest-view > .tailgate-details-carousel-card,
+.season-event .tailgate-details-carousel-viewport {
+  min-height: 0;
+  padding: 0;
+  background: var(--gd-raised);
+  overflow: hidden;
+}
+
+.season-event .season-cover img,
+.season-event.tailgate-details-guest-view .tailgate-details-carousel-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.season-event .tailgate-details-hero .season-event-type {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--gd-muted);
+  font-size: .95rem;
+}
+
+.season-event .season-event-type strong { color: var(--gd-gold-text); }
+.season-event .tailgate-details-hero-facts { margin-top: 14px; padding: 0 0 1rem; border-top: 0; gap: 8px; }
+
+.season-event .tailgate-details-hero :is(.tailgate-details-hero-facts, .tailgate-details-hero-host),
+.season-event .tailgate-details-key-facts,
+.season-event .tailgate-details-key-facts .tailgate-details-key-fact {
+  border-color: var(--gd-line);
+}
+
+.season-event .tailgate-details-hero-host :is(.tailgate-details-hero-host-label, strong) {
+  color: var(--gd-muted);
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: .91rem;
+}
+
+.season-event .tailgate-details-hero-host span strong { color: var(--gd-ink); font-size: 1rem; }
+.season-event.tailgate-details-guest-view .tailgate-details-hero-actions { margin-top: 1rem; }
+.season-event.tailgate-details-guest-view .tailgate-details-primary-action { flex-basis: 100%; }
+
+.season-event.tailgate-details-guest-view :is(.tailgate-details-rsvp-block, .tailgate-details-ticket-block,
+  .tailgate-details-ticket-type-card, .tailgate-details-ticket-selected, .tailgate-details-rsvp-option) {
+  border-color: var(--gd-line);
+  color: var(--gd-ink);
+  background: var(--gd-screen);
+  box-shadow: none;
+  padding: clamp(12px, 1.5vw, 20px);
+}
+
+.season-event .tailgate-details-card :is(.tailgate-details-ticket-type-card, .tailgate-details-ticket-selected) {
+  background: var(--gd-surface);
+}
+
+.season-event .tailgate-details-card :is(.tailgate-details-ticket-type-card, .tailgate-details-ticket-selected) span,
+.season-event .tailgate-details-card .tailgate-details-plus-limit {
+  color: var(--gd-muted);
+  font-size: .9rem;
+}
+
+.season-event .tailgate-details-card .tailgate-details-ticket-type-card.is-selected,
+.season-event .tailgate-details-card .tailgate-details-rsvp-option.is-active {
+  border-color: var(--gd-teal);
+  color: var(--gd-teal);
+  background: var(--gd-selected);
+}
+
+.season-event .tailgate-details-card .tailgate-details-rsvp-option.is-active small { color: inherit; }
+.season-event .tailgate-details-rsvp-status,
+.season-event .tailgate-details-card .tailgate-details-ticket-type-card-chip {
+  background: var(--gd-raised);
+  color: var(--gd-muted);
+  border: 0;
+}
+
+.season-event .chip.event-attendee-going,
+.season-event .tailgate-details-card .tailgate-details-rsvp-status-going { color: var(--gd-success); background: var(--gd-selected); }
+.season-event .chip.event-attendee-not-going,
+.season-event .tailgate-details-card .tailgate-details-rsvp-status-not-going { color: var(--gd-danger); background: var(--gd-raised); }
+
+/* Checkout remains in the normal flow when the window is too short.
+   The ticket and quantity controls stay available in every layout. */
+.season-event.tailgate-details-stack.has-sticky-cart { padding-bottom: 18px; }
+.page-content:has(> .season-cart) { container: ticket-page / inline-size; }
+.season-cart.tailgate-details-sticky-cart:is(.is-app-shell, .is-public-shell) {
+  position: sticky;
+  left: auto;
+  bottom: 0;
+  z-index: 14;
+  width: 100%;
+  padding: 0;
+  margin: 0 auto;
+}
+
+.season-cart.tailgate-details-sticky-cart .tailgate-details-sticky-cart-inner {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: center;
+  gap: 10px 24px;
+  width: min(100%, 1120px);
+  margin: 0 auto;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  background: var(--gd-surface);
+  border: 1px solid var(--gd-line);
+  box-shadow: var(--gd-shadow);
+  backdrop-filter: none;
+  color: var(--gd-ink);
+  border-radius: 20px;
+}
+
+.season-cart.tailgate-details-sticky-cart :is(.tailgate-details-sticky-cart-controls, .tailgate-details-sticky-cart-summary) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.season-cart.tailgate-details-sticky-cart .tailgate-details-sticky-cart-summary { align-items: center; }
+.season-cart .tailgate-details-sticky-cart-availability { grid-column: 1 / -1; color: var(--gd-gold-text); }
+
+.season-cart .tailgate-details-sticky-cart-inner :is(.tailgate-details-sticky-cart-field-label,
+  .tailgate-details-sticky-cart-kicker, .tailgate-details-sticky-cart-copy span, .tailgate-details-ticket-picker-trigger-copy span) {
+  color: var(--gd-muted);
+  font-size: .84rem;
+  letter-spacing: normal;
+  text-transform: none;
+  line-height: 1.25;
+}
+
+.season-cart .tailgate-details-sticky-cart-inner :is(.tailgate-details-ticket-picker-trigger,
+  .tailgate-details-ticket-picker-menu, .tailgate-details-ticket-picker-option) {
+  border-color: var(--gd-line);
+  background: var(--gd-screen);
+  box-shadow: none;
+  color: var(--gd-ink);
+}
+
+.season-cart .tailgate-details-sticky-cart-inner .tailgate-details-ticket-picker-trigger {
+  border-radius: 12px;
+  min-height: 46px;
+  height: auto;
+  padding: 9px 12px;
+}
+
+.season-cart .tailgate-details-ticket-picker-trigger-copy,
+.season-cart .tailgate-details-ticket-picker-option-copy-top { flex-wrap: wrap; }
+
+.season-cart .tailgate-details-sticky-cart-inner .tailgate-details-ticket-picker-menu {
+  box-shadow: var(--gd-shadow);
+  background: var(--gd-surface);
+  max-height: 35svh;
+}
+
+.season-cart .tailgate-details-sticky-cart-inner .tailgate-details-ticket-picker-option:is(:hover, .is-selected) {
+  background: var(--gd-selected);
+  border-color: var(--gd-teal);
+}
+
+.season-cart .tailgate-details-sticky-cart-inner :is(strong, .tailgate-details-ticket-picker-trigger-copy strong,
+  .tailgate-details-ticket-picker-option-copy-top span, .tailgate-details-sticky-cart-copy strong, .tailgate-details-sticky-cart-qty strong) {
+  color: var(--gd-ink);
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+.season-cart .tailgate-details-sticky-cart-inner .tailgate-details-sticky-cart-copy strong {
+  color: var(--gd-gold-text);
+  font-size: 1.2rem;
+}
+
+.season-cart .tailgate-details-ticket-picker-chevron { border-color: var(--gd-teal); }
+.season-cart .tailgate-details-sticky-cart-qty { gap: 5px; }
+.season-cart .tailgate-details-sticky-cart-inner .tailgate-details-sticky-cart-qty button { min-width: 44px; padding: .4rem; }
+.season-cart .tailgate-details-sticky-cart-inner .tailgate-details-sticky-cart-button { min-width: 0; width: 100%; }
+.season-cart .tailgate-details-sticky-cart-alert { grid-column: 1 / -1; background: var(--gd-screen); border-color: var(--gd-danger); }
+.season-cart .tailgate-details-sticky-cart-alert p { color: var(--gd-danger); }
+
+/* Arrival desk and event feed */
+.season-event.tailgate-checkin-stack,
+.season-event.event-feed-page {
+  width: min(100%, 48rem);
+  margin-inline: auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.season-event .tailgate-checkin-card :is(.tailgate-checkin-event-meta, .tailgate-checkin-note,
+  .tailgate-checkin-result-card, .tailgate-checkin-feedback, .tailgate-checkin-table-head) {
+  border-color: var(--gd-line);
+  background: var(--gd-screen);
+  border-radius: 14px;
+  padding: 15px;
+}
+
+.season-event .tailgate-checkin-card .tailgate-checkin-event-meta {
+  display: grid;
+  gap: .35rem;
+  background: var(--gd-selected);
+}
+
+.season-event .tailgate-checkin-event-meta strong { font-size: 1.25rem; }
+.season-event .tailgate-checkin-event-meta strong,
+.season-event .tailgate-checkin-note,
+.season-event .tailgate-checkin-table-row { color: var(--gd-ink); }
+
+.season-event .tailgate-checkin-card .tailgate-checkin-code-input {
+  min-height: 58px;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: .05em;
+  font-variant-numeric: tabular-nums;
+}
+
+.season-event .tailgate-checkin-form-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.season-event .tailgate-checkin-form-actions button { flex: 1 1 8rem; }
+.season-event .tailgate-checkin-table-row { grid-template-columns: 1.3fr 1fr 1fr; border-color: var(--gd-line); }
+.season-event .tailgate-checkin-table-row-highlight { background: var(--gd-selected); }
+
+.season-event .event-feed-post-list { gap: 16px; }
+.season-event .event-feed-composer-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.season-event .event-feed-composer-actions button { flex: 1 1 8rem; }
+.season-event .event-feed-composer-avatar,
+.season-event .event-feed-post-avatar { background: var(--gd-selected); border-color: var(--gd-line); }
+.event-feed-gallery-overlay .event-feed-gallery-panel { background: var(--gd-surface); color: var(--gd-ink); }
+.event-feed-gallery-overlay .event-feed-gallery-toolbar { flex-wrap: wrap; color: var(--gd-ink); }
+.event-feed-gallery-overlay .event-feed-gallery-toolbar p { color: var(--gd-ink); }
+.event-feed-gallery-overlay .event-feed-gallery-nav { min-width: 44px; min-height: 44px; }
+
+@media (max-width: 64rem) {
+  .season-event.tailgate-details-guest-view.has-cover { grid-template-columns: minmax(0, 1fr); }
+  .season-event.tailgate-details-guest-view.has-cover > :is(.tailgate-details-carousel-card, .tailgate-details-hero) {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .season-event.tailgate-details-guest-view > .tailgate-details-carousel-card {
+    aspect-ratio: 2;
+    width: 100%;
+    border-radius: 22px 22px 0 0;
+  }
+  .season-event.tailgate-details-guest-view > .tailgate-details-hero {
+    margin-top: -16px;
+    border-radius: 0 0 22px 22px;
+  }
+}
+
+@media (max-width: 40rem) {
+  .season-event.tailgate-details-stack { grid-template-columns: minmax(0, 1fr); }
+  .season-event .tailgate-command-center-stats .tailgate-details-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .season-event .tailgate-details-card .tailgate-details-key-facts { grid-template-columns: 1fr; }
+  .season-event .tailgate-details-key-facts .tailgate-details-key-fact { border-right: 0; padding: .8rem 0; }
+  .season-event .tailgate-details-card .tailgate-details-key-fact + .tailgate-details-key-fact { border-top: 1px solid var(--gd-line); border-bottom: 0; }
+  .season-event.tailgate-details-guest-view > .tailgate-details-card:not(.tailgate-details-carousel-card) { padding: var(--event-pad); }
+  .season-event .tailgate-command-cohost-compose,
+  .season-event .tailgate-details-attendee-toolbar,
+  .season-event .tailgate-details-attendee-invite-grid,
+  .season-event .tailgate-checkin-form { grid-template-columns: minmax(0, 1fr); }
+  .season-event .tailgate-details-attendee-toolbar { flex-wrap: wrap; }
+  .season-event .tailgate-details-attendee-search-group { width: 100%; }
+  .season-cart.tailgate-details-sticky-cart .tailgate-details-sticky-cart-inner { padding: 12px; }
+  .season-cart .tailgate-details-sticky-cart-copy > span,
+  .season-cart .tailgate-details-sticky-cart-kicker { display: none; }
+  .season-cart .tailgate-details-sticky-cart-inner .tailgate-details-sticky-cart-button { max-width: 13rem; }
+}
+
+@media (max-height: 40rem), (max-width: 22rem) {
+  .season-cart.tailgate-details-sticky-cart:is(.is-app-shell,.is-public-shell) { position: relative; }
+  .season-cart.tailgate-details-sticky-cart :is(.tailgate-details-sticky-cart-controls, .tailgate-details-sticky-cart-summary) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) and (min-height: 40rem) and (min-width: 22rem) {
+  .app-shell:has(.gd-side) .season-cart.tailgate-details-sticky-cart.is-app-shell { bottom: calc(6rem + env(safe-area-inset-bottom)); }
+}
+
+/* A narrow measure at larger type needs stacked controls, outside the reading area. */
+@container ticket-page (max-width: 20rem) {
+  .season-cart.tailgate-details-sticky-cart.is-app-shell { position: relative; bottom: auto; }
+  .season-cart.tailgate-details-sticky-cart :is(.tailgate-details-sticky-cart-controls, .tailgate-details-sticky-cart-summary) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,3 +1,4 @@
+import { publicVisibility } from "../utils/publicVisibility";
 import { httpsCallable } from "firebase/functions";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { functions, storage, trackCustomEvent } from "./firebase";
@@ -24,7 +25,10 @@ const MOCK_PROFILE: OwnedHostProfile = {
 };
 
 function callable<TRequest, TResponse>(name: string) {
-  if (!functions) return null;
+  if (!functions) {
+    if (import.meta.env.VITE_E2E_MOCK_FIREBASE === "true") return null;
+    throw new Error("Host pages are temporarily unavailable.");
+  }
   return httpsCallable<TRequest, TResponse>(functions, name);
 }
 
@@ -51,16 +55,15 @@ export async function getPublicHostPage(slug: string): Promise<PublicHostPageDat
       upcomingTailgates: mockTailgates.filter(
         (event) =>
           event.hostUserId === MOCK_PROFILE.hostId &&
-          event.visibilityType !== "private" &&
-          event.startDateTime >= new Date() &&
-          event.status !== "cancelled"
+          publicVisibility(event) &&
+          event.startDateTime >= new Date()
       ).map(({ hostUserId: _hostUserId, ...publicEvent }) => publicEvent)
     };
   }
   const result = await fn({ slug });
   return {
     ...result.data,
-    upcomingTailgates: result.data.upcomingTailgates.map((event) => ({
+    upcomingTailgates: result.data.upcomingTailgates.filter(publicVisibility).map((event) => ({
       ...event,
       startDateTime: new Date(event.startDateTime),
       endDateTime: event.endDateTime ? new Date(event.endDateTime) : undefined

@@ -4,7 +4,7 @@ export const mockUser = {
   uid: "dev-host-001",
   displayName: "Jordan Tailgater",
   email: "jordan@tailgatetime.com",
-  photoURL: "https://i.pravatar.cc/150?img=32",
+  photoURL: null,
   providerData: [
     {
       providerId: "password",
@@ -12,7 +12,17 @@ export const mockUser = {
       displayName: "Jordan Tailgater",
       email: "jordan@tailgatetime.com",
       phoneNumber: null,
-      photoURL: "https://i.pravatar.cc/150?img=32"
+      photoURL: null
     }
   ]
 } as User;
+
+export const localPreview = import.meta.env.DEV && import.meta.env.VITE_E2E_MOCK_FIREBASE === "true";
+
+// Switch between fixtures in this tab only. Firebase Auth remains disconnected.
+export function switchPreview(guest: boolean) {
+  if (!localPreview) return;
+  if (guest) window.sessionStorage.setItem("tt.mock.guest", "1");
+  else window.sessionStorage.removeItem("tt.mock.guest");
+  window.location.replace(guest ? "/login" : "/dashboard");
+}

@@ -1,3 +1,4 @@
+import { localPreview, switchPreview } from "../data/mockUser";
 import React, { useEffect, useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import {
@@ -17,7 +18,6 @@ import {
   resetClientRateLimit
 } from "../utils/abuseGuard";
 import { debugAuthLog } from "../utils/debug";
-import tailgateTimeLogo from "../../ttnobg.png";
 
 const AUTH_RATE_LIMIT_OPTIONS = {
   maxAttempts: 5,
@@ -28,7 +28,9 @@ const AUTH_RATE_LIMIT_OPTIONS = {
 function resolveRedirectPath(value: string | null) {
   if (!value) return "/dashboard";
   if (!value.startsWith("/")) return "/dashboard";
-  if (value.startsWith("//")) return "/dashboard";
+  if (value.startsWith("//") || value.includes("\\") || Array.from(value).some(char => char.charCodeAt(0) < 32)) return "/dashboard";
+  const target = new URL(value, window.location.origin);
+  if (target.origin !== window.location.origin || /^\/(?:login|signup)\/?$/i.test(target.pathname)) return "/dashboard";
   return value;
 }
 
@@ -193,7 +195,7 @@ export default function Login() {
   }, [error]);
 
   if (user) {
-    debugAuthLog("login:already-authenticated", { uid: user.uid, redirectPath });
+    debugAuthLog("login:already-authenticated");
     return <Navigate to={redirectPath} replace />;
   }
 
@@ -278,7 +280,7 @@ export default function Login() {
 
     try {
       setLoading(true);
-      debugAuthLog(isCreating ? "login:create-email" : "login:email", { email: trimmedEmail });
+      debugAuthLog(isCreating ? "login:create-email" : "login:email");
       if (isCreating) {
         const credentials = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
         const nextFirstName = firstName.trim();
@@ -314,15 +316,9 @@ export default function Login() {
   return (
     <div className="public-page">
       <PublicTopNav />
-      <div className="login-page">
+      <main className="login-page">
+        <img className="login-scene" src="/images/discover-community.jpg" alt="" />
         <div className={`login-card ${isCreating ? "signup" : "signin"}`}>
-          <div className="logo">
-            <img className="logo-image" src={tailgateTimeLogo} alt="TailgateTime logo" />
-            <div>
-              <p className="logo-title">TailgateTime</p>
-              <p className="logo-subtitle">Host Dashboard</p>
-            </div>
-          </div>
           <div className="auth-mode-toggle" role="tablist" aria-label="Authentication mode">
             <button
               type="button"
@@ -343,16 +339,17 @@ export default function Login() {
               Sign up
             </button>
           </div>
-          <h1>{isCreating ? "Create your TailgateTime account" : "Sign in to TailgateTime"}</h1>
+          <h1>{isCreating ? "Create your account" : "Welcome back"}</h1>
           <p className="auth-subcopy">
             {auth
               ? isCreating
                 ? "Set up your account to host, discover, and manage game-day plans."
-                : "Welcome back. Sign in to continue where you left off."
-              : "Add Firebase config to enable authentication."}
+                : "Sign in to manage your tailgates and invitations."
+              : localPreview ? "Local preview with sample events. Sign-in is disabled." : "Sign-in is temporarily unavailable."}
           </p>
 
-          {error ? <div className="error-banner">{error}</div> : null}
+          {localPreview && <button type="button" className="secondary-button" onClick={() => switchPreview(false)}>Preview as host</button>}
+          {error ? <div role="alert" className="error-banner">{error}</div> : null}
 
           <form className="login-form" onSubmit={handleEmailAuth}>
             {isCreating ? (
@@ -513,7 +510,7 @@ export default function Login() {
                     }}
                     disabled={!auth || loading}
                   />
-                  <span>I agree to the Terms and Privacy Policy.</span>
+                  <span>I agree to the <a href="/terms.html" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy-policy.html" target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
                 </label>
                 {fieldErrors.terms ? <p className="input-error">{fieldErrors.terms}</p> : null}
               </>
@@ -532,7 +529,7 @@ export default function Login() {
             {isCreating ? "Already have an account? Sign in" : "New here? Create account"}
           </button>
         </div>
-      </div>
+      </main>
       <SiteFooter />
     </div>
   );

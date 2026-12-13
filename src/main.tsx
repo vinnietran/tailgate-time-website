@@ -4,6 +4,10 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import "./styles/index.css";
 import "./styles/audit.css";
+import "./styles/season.css";
+import "./styles/discover-season.css";
+import "./styles/host-season.css";
+import "./styles/guest-season.css";
 
 // Preserve previously shared hash URLs while moving public Host Pages to clean,
 // indexable paths. This only rewrites app-owned route hashes.

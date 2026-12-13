@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
-import createWizardDetailsImage from "../../screenshots/create_wizard_details.png";
-import createWizardLocationImage from "../../screenshots/create_wizard_location.png";
 import { db } from "../lib/firebase";
 
 export type DashboardSpotlightArt = "map" | "host" | "partner" | "image";
@@ -28,7 +26,7 @@ const DEFAULT_SPOTLIGHT_CARDS: DashboardSpotlightCard[] = [
     ctaLabel: "Discover now",
     ctaType: "route",
     ctaTarget: "/discover",
-    imageSrc: createWizardLocationImage,
+    imageSrc: "/images/discover-community.jpg",
     art: "map",
     order: 0
   },
@@ -39,7 +37,7 @@ const DEFAULT_SPOTLIGHT_CARDS: DashboardSpotlightCard[] = [
     ctaLabel: "Start hosting",
     ctaType: "route",
     ctaTarget: "/tailgates/new",
-    imageSrc: createWizardDetailsImage,
+    imageSrc: "/images/lot-at-sunset.jpg",
     art: "host",
     order: 1
   },

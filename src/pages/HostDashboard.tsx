@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import AppShell from "../components/AppShell";
 import TopBar from "../components/TopBar";
+import QuickActionsBar from "../components/QuickActionsBar";
+import { IconCalendar, IconChevronLeft, IconLocation, IconUser } from "../components/Icons";
 import TailgateCard from "../components/TailgateCard";
 import { useAuth } from "../hooks/useAuth";
-import { useDashboardTailgates } from "../hooks/useDashboardTailgates";
+import { useDashboardTailgates, type DashboardTailgate } from "../hooks/useDashboardTailgates";
 import { useDashboardSpotlight } from "../hooks/useDashboardSpotlight";
 import { useUserProfile } from "../hooks/useUserProfile";
 import { useHostProfile } from "../hooks/useHostProfile";
@@ -12,6 +14,7 @@ import { formatDateTimeRange, getFirstName } from "../utils/format";
 import {
   buildTailgatePricingSummary,
   formatTicketPricingLabel,
+  getEventStatus,
   getVisibilityLabel
 } from "../utils/tailgate";
 
@@ -27,6 +30,65 @@ function isCancelledStatus(status?: string) {
 
 function isHostLikeRelationship(relationship: string) {
   return relationship === "hosting" || relationship === "co_hosting";
+}
+
+function FeaturedEvent({ event }: { event: DashboardTailgate }) {
+  const hosting = isHostLikeRelationship(event.relationship);
+  const privateEvent = event.visibilityType === "private";
+  const paid = event.visibilityType === "open_paid";
+  const detailsPath = `/tailgates/${event.id}`;
+  const status = getEventStatus(event);
+  const pricing = paid ? buildTailgatePricingSummary(event) : null;
+  const price = formatTicketPricingLabel(pricing, pricing?.hasVariablePricing ? "range" : "single");
+  const counts = paid
+    ? [["Sold", event.ticketsSold ?? 0], ["Capacity", event.capacity ?? "—"], ["Price", price ?? "—"]]
+    : [["Going", event.rsvpsConfirmed ?? 0], ["Pending", event.rsvpsPending ?? 0], ["Capacity", event.capacity ?? "—"]];
+
+  return (
+    <div className="host-feature-content">
+      <div className="host-feature-role">
+        <span>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M2 1.8a.8.8 0 0 1 1.6 0V2c3.6-2.5 7.5 2.3 10.4 0v7c-3 2-6.8-2.4-10.4 0v5a.8.8 0 0 1-1.6 0z" />
+          </svg>
+          {event.relationship === "co_hosting" ? "Co-hosting" : hosting ? "Hosting" : "Attending"}
+        </span>
+        <strong>{status === "live" ? "Live now" : getVisibilityLabel(event.visibilityType)}</strong>
+      </div>
+      <h3>{event.name}</h3>
+      <p className="host-meta">
+        <IconCalendar />
+        {formatDateTimeRange(event.startDateTime, event.endDateTime, event.timeZone)}
+      </p>
+      <p className="host-meta"><IconLocation />{event.locationSummary ?? "Location TBD"}</p>
+      {hosting && (
+        <div className="host-feature-guests">
+          {privateEvent || paid ? (
+            <Link to={privateEvent ? `${detailsPath}?panel=guests` : `${detailsPath}/checkin`}>
+              {privateEvent ? "Guest list" : "Check in guests"}
+              <IconChevronLeft className="host-forward" />
+            </Link>
+          ) : <h4>Guest list</h4>}
+          <dl>
+            {counts.map(([label, value]) => (
+              <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+            ))}
+          </dl>
+        </div>
+      )}
+      <div className="host-feature-actions">
+        {hosting && (
+          <Link className="secondary-button" to={privateEvent ? `${detailsPath}?panel=invite` : `${detailsPath}/promote`}>
+            <IconUser size={18} />
+            {privateEvent ? "Invite guests" : "Share event"}
+          </Link>
+        )}
+        <Link className="primary-button" to={detailsPath}>
+          {hosting ? "Manage tailgate" : "View tailgate"}
+        </Link>
+      </div>
+    </div>
+  );
 }
 
 export default function HostDashboard() {
@@ -48,11 +110,19 @@ export default function HostDashboard() {
       setHostPagePromptDismissed(true);
       return;
     }
-    setHostPagePromptDismissed(window.localStorage.getItem(hostPagePromptStorageKey) === "1");
+    try {
+      setHostPagePromptDismissed(window.localStorage.getItem(hostPagePromptStorageKey) === "1");
+    } catch {
+      setHostPagePromptDismissed(false);
+    }
   }, [hostPagePromptStorageKey]);
 
   const dismissHostPagePrompt = () => {
-    if (hostPagePromptStorageKey) window.localStorage.setItem(hostPagePromptStorageKey, "1");
+    try {
+      if (hostPagePromptStorageKey) window.localStorage.setItem(hostPagePromptStorageKey, "1");
+    } catch {
+      // Dismiss for this page even if the browser blocks persistent storage.
+    }
     setHostPagePromptDismissed(true);
   };
 
@@ -103,33 +173,14 @@ export default function HostDashboard() {
     setQuickFilter((current) => (current === nextFilter ? "all" : nextFilter));
   };
   const goToPreviousSpotlight = () => {
-    setSpotlightIndex((current) => Math.max(0, current - 1));
+    setSpotlightIndex(Math.max(0, currentSpotlight - 1));
   };
   const goToNextSpotlight = () => {
-    setSpotlightIndex((current) => Math.min(spotlightCards.length - 1, current + 1));
+    setSpotlightIndex(Math.min(spotlightCards.length - 1, currentSpotlight + 1));
   };
-  const nextTailgate = useMemo(
-    () =>
-      upcomingTailgates.find((tailgate) => !isCancelledStatus(tailgate.status)) ??
-      upcomingTailgates[0] ??
-      null,
-    [upcomingTailgates]
-  );
-  const nextTailgateMetric = useMemo(() => {
-    if (!nextTailgate) return "";
-    if (nextTailgate.visibilityType === "open_paid") {
-      const sold = nextTailgate.ticketsSold ?? 0;
-      const pricingSummary = buildTailgatePricingSummary(nextTailgate);
-      const priceLabel = formatTicketPricingLabel(
-        pricingSummary,
-        pricingSummary?.hasVariablePricing ? "range" : "single"
-      );
-      return `${sold} tickets sold${priceLabel ? ` · ${priceLabel}` : ""}`;
-    }
-    return `${nextTailgate.rsvpsConfirmed ?? 0} confirmed · ${
-      nextTailgate.rsvpsPending ?? 0
-    } pending`;
-  }, [nextTailgate]);
+  const nextTailgate = upcomingTailgates.find((tailgate) => !isCancelledStatus(tailgate.status));
+  const currentSpotlight = Math.min(spotlightIndex, Math.max(0, spotlightCards.length - 1));
+  const spotlight = spotlightCards[currentSpotlight];
 
   const timeframeLabel = timeframeFilter === "upcoming" ? "upcoming" : "past";
   const emptyState =
@@ -165,220 +216,122 @@ export default function HostDashboard() {
 
   return (
     <AppShell header={<TopBar firstName={firstName} />} showHeaderActions={false}>
-      <div className="host-dashboard-page">
-      {hostProfile && !hostPagePromptDismissed ? (
-        <section className="host-page-setup-banner" aria-labelledby="host-page-announcement-title">
-          <button
-            type="button"
-            className="host-page-setup-dismiss"
-            aria-label="Dismiss Host Page announcement"
-            onClick={dismissHostPagePrompt}
-          >
-            ×
-          </button>
-          <div>
-            <p className="host-page-setup-kicker">New · Public Host Pages</p>
-            <h2 id="host-page-announcement-title">
-              {hostProfile.publicPageSetupCompleted
-                ? "Your Host Page has a fresh new look"
-                : "Your new public Host Page is ready"}
-            </h2>
-            <p>
-              {hostProfile.publicPageSetupCompleted
-                ? "Show off your gallery, share your story, and give fans one polished place to see every tailgate you’re hosting."
-                : "Fans can now learn about your tailgates and see every upcoming event from one shareable page."}
-            </p>
-          </div>
-          <div className="host-page-setup-actions">
-            <Link className="primary-button" to="/dashboard/host-page" onClick={dismissHostPagePrompt}>
-              {hostProfile.publicPageSetupCompleted ? "Customize Host Page" : "Set Up My Host Page"}
-            </Link>
-            <a className="outline-button" href={`/hosts/${hostProfile.slug}`} target="_blank" rel="noreferrer" onClick={dismissHostPagePrompt}>View Page</a>
-          </div>
-        </section>
-      ) : null}
-      <section className="dashboard-top-panels">
-        <article className="dashboard-next-card">
-          <div className="dashboard-next-header">
-            <h2>Your Next Tailgate</h2>
-            {nextTailgate ? (
-              <span className={`chip ${isHostLikeRelationship(nextTailgate.relationship) ? "chip-live" : "chip-upcoming"}`}>
-                {nextTailgate.relationship === "co_hosting"
-                  ? "Co-hosting"
-                  : nextTailgate.relationship === "hosting"
-                  ? "Hosting"
-                  : "Attending"}
-              </span>
-            ) : null}
-          </div>
-          {loading ? (
-            <p className="meta-muted">Loading your next tailgate...</p>
-          ) : nextTailgate ? (
-            <>
-              <h3>{nextTailgate.name}</h3>
-              <p className="dashboard-next-meta">
-                {formatDateTimeRange(nextTailgate.startDateTime, nextTailgate.endDateTime, nextTailgate.timeZone)}
-              </p>
-              <p className="dashboard-next-meta">
-                {nextTailgate.locationSummary ?? "Location TBD"}
-              </p>
-              <div className="dashboard-next-chip-row">
-                <span className="chip chip-outline">
-                  {getVisibilityLabel(nextTailgate.visibilityType)}
-                </span>
-                <span
-                  className={`chip ${
-                    isCancelledStatus(nextTailgate.status) ? "chip-cancelled" : "chip-upcoming"
-                  }`}
-                >
-                  {isCancelledStatus(nextTailgate.status) ? "Cancelled" : "Upcoming"}
-                </span>
+      <div className="host-home">
+        <div className="host-lead">
+          <article className="host-feature" aria-label="Your next tailgate">
+            <h2 className="host-visually-hidden">Your Next Tailgate</h2>
+            <img
+              className="host-feature-image"
+              src={nextTailgate?.coverImageUrl || "/images/lot-at-sunset.jpg"}
+              alt=""
+              onError={(event) => {
+                if (event.currentTarget.getAttribute("src") !== "/images/lot-at-sunset.jpg") {
+                  event.currentTarget.src = "/images/lot-at-sunset.jpg";
+                }
+              }}
+            />
+            {loading ? (
+              <p className="host-feature-content" role="status">Loading your next tailgate…</p>
+            ) : nextTailgate ? (
+              <FeaturedEvent event={nextTailgate} />
+            ) : (
+              <div className="host-feature-content">
+                <h3>{error ? "Your schedule is unavailable." : "Plan your next tailgate"}</h3>
+                <p>Pick a time and a meeting spot, then invite your guests.</p>
+                <div className="host-feature-actions">
+                  <Link className="secondary-button" to="/discover">Discover tailgates</Link>
+                  <Link className="primary-button" to="/tailgates/new">Create Tailgate</Link>
+                </div>
               </div>
-              <p className="dashboard-next-highlight">{nextTailgateMetric}</p>
-              <div className="dashboard-next-actions">
-                <Link className="primary-button" to={`/tailgates/${nextTailgate.id}`}>
-                  {isHostLikeRelationship(nextTailgate.relationship)
-                    ? "Manage tailgate"
-                    : "View tailgate"}
-                </Link>
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="dashboard-next-empty">No upcoming tailgates yet.</p>
-              <div className="dashboard-next-actions">
-                <Link className="primary-button" to="/tailgates/new">
-                  Create Tailgate
-                </Link>
-              </div>
-            </>
-          )}
-        </article>
+            )}
+          </article>
+          <aside className="host-side">
+            <QuickActionsBar />
+            {hostProfile && !hostPagePromptDismissed && (
+              <section className="host-page-notice" aria-labelledby="host-page-announcement-title">
+                <button type="button" aria-label="Dismiss Host Page announcement" onClick={dismissHostPagePrompt}>×</button>
+                <h2 id="host-page-announcement-title">
+                  {hostProfile.publicPageSetupCompleted ? "Personalize your Host Page" : "Set up your Host Page"}
+                </h2>
+                <p>Share your photos and upcoming tailgates with one link.</p>
+                <div>
+                  <Link to="/dashboard/host-page" onClick={dismissHostPagePrompt}>
+                    {hostProfile.publicPageSetupCompleted ? "Customize Host Page" : "Set Up My Host Page"}
+                  </Link>
+                  <a href={`/hosts/${hostProfile.slug}`} target="_blank" rel="noreferrer" onClick={dismissHostPagePrompt}>View Page</a>
+                </div>
+              </section>
+            )}
+            {spotlightError && <p role="alert">{spotlightError}</p>}
+            {spotlight && (
+              <section className="host-spotlight" aria-label="TailgateTime Spotlight">
+                <div className="host-spotlight-heading">
+                  <h2>Spotlight</h2>
+                  {spotlightCards.length > 1 && (
+                    <>
+                      <button type="button" disabled={!currentSpotlight} onClick={goToPreviousSpotlight} aria-label="Previous spotlight slide">
+                        <IconChevronLeft />
+                      </button>
+                      <button type="button" disabled={currentSpotlight >= spotlightCards.length - 1} onClick={goToNextSpotlight} aria-label="Next spotlight slide">
+                        <IconChevronLeft className="host-forward" />
+                      </button>
+                    </>
+                  )}
+                </div>
+                <div aria-live="polite" aria-atomic="true">
+                  {spotlight.imageSrc && <img src={spotlight.imageSrc} alt="" loading="lazy" />}
+                  {spotlight.badge && <strong>{spotlight.badge}</strong>}
+                  <h3>{spotlight.title}</h3>
+                  <p>{spotlight.description}</p>
+                  {spotlight.ctaLabel && spotlight.ctaTarget && (
+                    spotlight.ctaType === "external_url" ? (
+                      <a href={spotlight.ctaTarget} target="_blank" rel="noreferrer">{spotlight.ctaLabel}</a>
+                    ) : spotlight.ctaType === "route" ? (
+                      <Link to={spotlight.ctaTarget}>{spotlight.ctaLabel}</Link>
+                    ) : null
+                  )}
+                </div>
+                {spotlightCards.length > 1 && (
+                  <div className="host-spotlight-dots" role="group" aria-label="Spotlight slides">
+                    {spotlightCards.map((card, index) => (
+                      <button key={card.id} type="button" aria-label={`Go to spotlight ${index + 1}`}
+                        aria-pressed={index === currentSpotlight} onClick={() => setSpotlightIndex(index)} />
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+          </aside>
+        </div>
 
-        <section className="dashboard-spotlight">
-          <div className="dashboard-spotlight-header">
-            <h2>TailgateTime Spotlight</h2>
-            <p>Features, game day tools, and partner highlights.</p>
-          </div>
-          {spotlightError ? <p className="tailgate-details-ticket-error">{spotlightError}</p> : null}
-          <div className="dashboard-spotlight-carousel">
-            <button
-              type="button"
-              className="dashboard-spotlight-arrow"
-              disabled={spotlightIndex === 0}
-              onClick={goToPreviousSpotlight}
-              aria-label="Previous spotlight slide"
-            >
-              ‹
-            </button>
-            <div className="dashboard-spotlight-viewport" aria-label="TailgateTime spotlight">
-              <div
-                className="dashboard-spotlight-track"
-                style={{ transform: `translateX(-${spotlightIndex * 100}%)` }}
-              >
-                {spotlightCards.map((card) => (
-                  <article className="dashboard-spotlight-card" key={card.id}>
-                    <div className="dashboard-spotlight-media">
-                      {card.badge ? (
-                        <span className="dashboard-spotlight-badge">{card.badge}</span>
-                      ) : null}
-                      {card.imageSrc ? (
-                        <img
-                          className="dashboard-spotlight-image"
-                          src={card.imageSrc}
-                          alt={`${card.title} preview`}
-                        />
-                      ) : (
-                        <div className={`dashboard-spotlight-art ${card.art}`} aria-hidden="true">
-                          <span />
-                          <span />
-                          <span />
-                        </div>
-                      )}
-                    </div>
-                    <div className="dashboard-spotlight-content">
-                      <div className="dashboard-spotlight-copy">
-                        <h3>{card.title}</h3>
-                        <p>{card.description}</p>
-                      </div>
-                      {card.ctaLabel && card.ctaTarget ? (
-                        card.ctaType === "external_url" ? (
-                          <a
-                            href={card.ctaTarget}
-                            className="dashboard-spotlight-cta"
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {card.ctaLabel}
-                          </a>
-                        ) : card.ctaType === "route" ? (
-                          <Link to={card.ctaTarget} className="dashboard-spotlight-cta">
-                            {card.ctaLabel}
-                          </Link>
-                        ) : null
-                      ) : null}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="dashboard-spotlight-arrow"
-              disabled={spotlightIndex === spotlightCards.length - 1}
-              onClick={goToNextSpotlight}
-              aria-label="Next spotlight slide"
-            >
-              ›
-            </button>
-          </div>
-          <div className="dashboard-spotlight-dots" role="tablist" aria-label="Spotlight slides">
-            {spotlightCards.map((card, index) => (
-              <button
-                key={card.id}
-                type="button"
-                className={`dashboard-spotlight-dot ${
-                  index === spotlightIndex ? "active" : ""
-                }`}
-                aria-label={`Go to spotlight ${index + 1}`}
-                aria-selected={index === spotlightIndex}
-                onClick={() => setSpotlightIndex(index)}
-              />
-            ))}
-          </div>
-        </section>
-      </section>
-
-      <section className="tailgates-section">
-        <div className="section-header">
-          <div>
+        <section className="host-collection">
+          <div className="host-collection-heading">
             <h2>My Tailgates</h2>
-            <p className="section-subtitle">
-              Manage upcoming and past tailgates. Host-owned events are marked.
-            </p>
-          </div>
-          <div className="section-controls">
-            <div className="filter-tabs" role="tablist" aria-label="Tailgate timeframe">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={timeframeFilter === "upcoming"}
-                className={`filter-tab ${timeframeFilter === "upcoming" ? "active" : ""}`}
-                onClick={() => setTimeframeFilter("upcoming")}
-              >
-                Upcoming
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={timeframeFilter === "past"}
-                className={`filter-tab ${timeframeFilter === "past" ? "active" : ""}`}
-                onClick={() => setTimeframeFilter("past")}
-              >
-                Past
-              </button>
+            <div className="host-tabs" role="tablist" aria-label="Tailgate timeframe">
+              {(["upcoming", "past"] as const).map((timeframe) => (
+                <button
+                  key={timeframe}
+                  id={`host-tab-${timeframe}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={timeframeFilter === timeframe}
+                  aria-controls="host-event-list"
+                  tabIndex={timeframeFilter === timeframe ? 0 : -1}
+                  onClick={() => setTimeframeFilter(timeframe)}
+                  onKeyDown={(event) => {
+                    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+                    event.preventDefault();
+                    const target = event.key === "Home" ? "upcoming" : event.key === "End" ? "past"
+                      : timeframe === "past" ? "upcoming" : "past";
+                    setTimeframeFilter(target);
+                    document.getElementById(`host-tab-${target}`)?.focus();
+                  }}
+                >
+                  {timeframe === "upcoming" ? "Upcoming" : "Past"}
+                </button>
+              ))}
             </div>
-            <div className="section-stats">
+            <div className="host-filters">
               <button
                 type="button"
                 className={`stat-pill ${quickFilter === "hosting" ? "active" : ""}`}
@@ -405,38 +358,39 @@ export default function HostDashboard() {
               </button>
             </div>
           </div>
-        </div>
 
-        {loading ? (
-          <div className="tailgate-grid">
-            {Array.from({ length: 2 }).map((_, index) => (
-              <div key={index} className="tailgate-card skeleton" />
-            ))}
+          <div id="host-event-list" role="tabpanel" aria-labelledby={`host-tab-${timeframeFilter}`} aria-busy={loading}>
+            {loading ? (
+              <div className="host-events">
+                {Array.from({ length: 2 }).map((_, index) => (
+                  <div key={index} className="host-event skeleton" />
+                ))}
+              </div>
+            ) : error ? (
+              <div className="error-banner">
+                {error}
+              </div>
+            ) : activeTailgates.length > 0 ? (
+              <div className="host-events">
+                {activeTailgates.map((tailgate) => (
+                  <TailgateCard
+                    key={tailgate.id}
+                    event={tailgate}
+                    isHost={isHostLikeRelationship(tailgate.relationship)}
+                    hostLabel={tailgate.relationship === "co_hosting" ? "Co-hosting" : "Hosting"}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="host-empty">
+                <p>{emptyState.title}</p>
+                <Link className="primary-button" to={emptyState.action}>
+                  {emptyState.actionLabel}
+                </Link>
+              </div>
+            )}
           </div>
-        ) : error ? (
-          <div className="error-banner">
-            {error}
-          </div>
-        ) : activeTailgates.length > 0 ? (
-          <div className="tailgate-grid">
-            {activeTailgates.map((tailgate) => (
-              <TailgateCard
-                key={tailgate.id}
-                event={tailgate}
-                isHost={isHostLikeRelationship(tailgate.relationship)}
-                hostLabel={tailgate.relationship === "co_hosting" ? "Co-hosting" : "Hosting"}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="empty-state">
-            <p>{emptyState.title}</p>
-            <Link className="primary-button" to={emptyState.action}>
-              {emptyState.actionLabel}
-            </Link>
-          </div>
-        )}
-      </section>
+        </section>
       </div>
     </AppShell>
   );

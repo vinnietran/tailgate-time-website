@@ -6,11 +6,9 @@ import { useEffect, useState } from "react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { Link } from "react-router-dom";
 import {
-  IconCheckin,
+  IconLocation,
   IconCompass,
-  IconMessage,
   IconPayout,
-  IconSpark,
   IconUser
 } from "../components/Icons";
 import { PublicTopNav } from "../components/PublicTopNav";
@@ -21,7 +19,7 @@ import {
   formatCurrencyFromCents,
   formatDateTimeRange
 } from "../utils/format";
-import tailgateTimeLogo from "../../ttnobg.png";
+import { publicVisibility } from "../utils/publicVisibility";
 import appStoreBadge from "../../screenshots/app-store-badge.svg";
 import playStoreBadge from "../../screenshots/google-play-badge.png";
 import { paidTailgateLink, trackPaidTailgateImpressions } from "../lib/paidTailgateAnalytics";
@@ -37,8 +35,7 @@ const BUFFALO_TAILGATES_LISTING_HOST =
 const EXPERIENCE_LISTING_HOST = "The Experience Event and Tailgate";
 const OPEN_LISTING_VISIBILITY_TYPES = ["open_free", "open_paid"] as const;
 const HOMEPAGE_DISCOVER_EVENT_LIMIT = 8;
-const DEFAULT_TAILGATE_LISTING_COVER = tailgateTimeLogo;
-const DEFAULT_PARTNER_LISTING_COVER = "/images/buffalo_tailgates-logo.png";
+const DEFAULT_TAILGATE_LISTING_COVER = "/images/lot-at-sunset.jpg";
 
 type HomepageTailgateListing = {
   id: string;
@@ -53,63 +50,6 @@ type HomepageTailgateListing = {
   priceLabel: string;
   confirmedCount: number;
 };
-
-const hostFeatures = [
-  {
-    title: "Run check-in smoothly",
-    description: "Use host tools to validate arrivals and keep your gate flowing.",
-    icon: <IconCheckin size={18} />
-  },
-  {
-    title: "Track payouts clearly",
-    description: "Follow paid-event performance and Stripe status in one dashboard.",
-    icon: <IconPayout size={18} />
-  },
-  {
-    title: "Message your guests",
-    description: "Send updates fast when times, lots, or plans shift on game day.",
-    icon: <IconMessage size={18} />
-  }
-];
-
-const eventModes = [
-  {
-    title: "Personal invites",
-    description:
-      "Create a private tailgate, send invites directly to friends and family, and keep the guest list under your control.",
-    badge: "Invite-only",
-    icon: <IconUser size={18} />
-  },
-  {
-    title: "Open free events",
-    description:
-      "Publish a public tailgate anyone can discover, join, and follow before kickoff without charging admission.",
-    badge: "Public + Free",
-    icon: <IconCompass size={18} />
-  },
-  {
-    title: "Open paid events",
-    description:
-      "List a public paid event, sell spots through the app, and manage attendance and payouts in one place.",
-    badge: "Public + Paid",
-    icon: <IconPayout size={18} />
-  }
-];
-
-const gameDaySteps = [
-  {
-    title: "1. Choose your event type",
-    description: "Decide whether it is a personal invite, an open free tailgate, or an open paid event."
-  },
-  {
-    title: "2. Share or publish it",
-    description: "Send direct invites to your group or publish your event so fans can discover it."
-  },
-  {
-    title: "3. Run game day",
-    description: "Track RSVPs, check in guests, message attendees, and manage paid access when needed."
-  }
-];
 
 const buffaloTailgatesImages = [
   {
@@ -226,23 +166,6 @@ function normalizeDate(value: unknown): Date | null {
   return null;
 }
 
-function resolveListingVisibilityType(data: Record<string, unknown>) {
-  const raw = String(data.visibilityType ?? "").toLowerCase();
-  if (raw === "open_free" || raw === "open_paid") return raw;
-  if (raw === "private" || data.isPrivate === true) return "private";
-
-  const ticketPriceCents =
-    coerceNumber(data.ticketPriceCents) ??
-    coerceNumber(data.priceCents) ??
-    coerceNumber(data.ticketPrice);
-  return (ticketPriceCents ?? 0) > 0 ? "open_paid" : "open_free";
-}
-
-function isCancelledListing(data: Record<string, unknown>) {
-  const status = firstString(data.status, data.eventStatus)?.toLowerCase();
-  return status === "cancelled" || status === "canceled" || Boolean(data.cancelledAt);
-}
-
 function resolveListingLocation(data: Record<string, unknown>) {
   const location = asRecord(data.location);
   return firstString(
@@ -273,10 +196,7 @@ function resolveListingHostName(data: Record<string, unknown>) {
   );
 }
 
-function resolveListingCoverImageUrl(
-  data: Record<string, unknown>,
-  fallback = DEFAULT_TAILGATE_LISTING_COVER
-) {
+function resolveListingCoverImageUrl(data: Record<string, unknown>) {
   const cover = asRecord(data.cover);
   const media = asRecord(data.media);
 
@@ -299,7 +219,7 @@ function resolveListingCoverImageUrl(
       firstStringFromArray(cover?.imageUrls),
       firstStringFromArray(media?.coverImageUrls),
       firstStringFromArray(media?.imageUrls)
-    ) ?? fallback
+    ) ?? DEFAULT_TAILGATE_LISTING_COVER
   );
 }
 
@@ -307,9 +227,8 @@ function toHomepageTailgateListing(
   id: string,
   data: Record<string, unknown>
 ): HomepageTailgateListing | null {
-  const visibilityType = resolveListingVisibilityType(data);
+  const visibilityType = publicVisibility(data);
   if (visibilityType !== "open_free" && visibilityType !== "open_paid") return null;
-  if (isCancelledListing(data)) return null;
 
   const startDateTime =
     normalizeDate(data.dateTime) ??
@@ -368,29 +287,10 @@ function isExperiencePartnerListing(listing: HomepageTailgateListing) {
   return listing.hostName?.toLowerCase() === EXPERIENCE_LISTING_HOST.toLowerCase();
 }
 
-const discoverHighlights = [
-  {
-    title: "Find public tailgates fast",
-    description: "Browse open events by date and lock in plans before kickoff.",
-    icon: <IconCompass size={18} />
-  },
-  {
-    title: "See paid and free options",
-    description: "Compare event type, capacity, and ticket details in one place.",
-    icon: <IconPayout size={18} />
-  },
-  {
-    title: "Jump into game-day energy",
-    description: "Open event details and feed updates without bouncing between pages.",
-    icon: <IconSpark size={18} />
-  }
-];
-
 export default function Home() {
   const { user } = useAuth();
   const [activePartnerImage, setActivePartnerImage] = useState(0);
   const [activePartnerIndex, setActivePartnerIndex] = useState(0);
-  const [partnerRotationPaused, setPartnerRotationPaused] = useState(false);
   const [liveListingCount, setLiveListingCount] = useState(0);
   const [upcomingTailgateListings, setUpcomingTailgateListings] = useState<
     HomepageTailgateListing[]
@@ -434,20 +334,8 @@ export default function Home() {
 
         setLiveListingCount(listings.length);
         setUpcomingTailgateListings(listings.slice(0, HOMEPAGE_DISCOVER_EVENT_LIMIT));
-        setBuffaloListings(
-          listings.filter(isBuffaloTailgatesPartnerListing).map((listing) =>
-            listing.coverImageUrl === DEFAULT_TAILGATE_LISTING_COVER
-              ? { ...listing, coverImageUrl: DEFAULT_PARTNER_LISTING_COVER }
-              : listing
-          )
-        );
-        setExperienceListings(
-          listings.filter(isExperiencePartnerListing).map((listing) =>
-            listing.coverImageUrl === DEFAULT_TAILGATE_LISTING_COVER
-              ? { ...listing, coverImageUrl: "/images/events_experience/logo.png" }
-              : listing
-          )
-        );
+        setBuffaloListings(listings.filter(isBuffaloTailgatesPartnerListing));
+        setExperienceListings(listings.filter(isExperiencePartnerListing));
         setOpenListingsLoading(false);
         setOpenListingsError(null);
       },
@@ -464,92 +352,32 @@ export default function Home() {
     return () => unsubscribe();
   }, []);
 
-  useEffect(() => {
-    if (
-      partnerRotationPaused ||
-      (typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-    ) {
-      return;
-    }
-
-    const intervalId = window.setInterval(() => {
-      setActivePartnerIndex((current) =>
-        current === featuredPartners.length - 1 ? 0 : current + 1
-      );
-    }, 10000);
-
-    return () => window.clearInterval(intervalId);
-  }, [partnerRotationPaused]);
-
-  useEffect(() => {
-    setActivePartnerImage(0);
-
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-
-    const intervalId = window.setInterval(() => {
-      setActivePartnerImage((current) =>
-        current === featuredPartners[activePartnerIndex].images.length - 1 ? 0 : current + 1
-      );
-    }, 5000);
-
-    return () => window.clearInterval(intervalId);
-  }, [activePartnerIndex]);
-
-  const showPreviousPartnerImage = () => {
-    setActivePartnerImage((current) =>
-      current === 0 ? activePartner.images.length - 1 : current - 1
-    );
-  };
-
-  const showNextPartnerImage = () => {
-    setActivePartnerImage((current) =>
-      current === activePartner.images.length - 1 ? 0 : current + 1
-    );
-  };
-
   const activePartner = featuredPartners[activePartnerIndex];
-  const activePartnerListings =
-    activePartner.id === "buffalo-tailgates" ? buffaloListings : experienceListings;
+  const activePartnerListings = activePartner.id === "buffalo-tailgates" ? buffaloListings : experienceListings;
+  const photo = activePartner.images[activePartnerImage];
+  const createLink = user ? "/tailgates/new" : "/login?mode=signup";
 
   useEffect(() => {
     trackPaidTailgateImpressions(upcomingTailgateListings, "discover");
     trackPaidTailgateImpressions(activePartnerListings, "host_page");
   }, [activePartnerListings, upcomingTailgateListings]);
 
-  const selectPartner = (index: number) => {
-    setActivePartnerIndex(index);
-    setPartnerRotationPaused(true);
-  };
-
   return (
-    <main className="homepage">
+    <>
       <PublicTopNav />
-
-      <section className="homepage-hero-shell">
-        <div className="homepage-hero">
-          <div className="homepage-hero-copy">
-            <p className="homepage-kicker">True Home Base</p>
-            <h1>The app for tailgate hosts and fans on game day.</h1>
-            <p>
-              Whether you host 10 friends or sell 200 spots, bring your guest list, check-in,
-              messages, and payouts together. Less chasing replies. More time with your crew.
-            </p>
-            <div className="homepage-hero-tags" aria-label="TailgateTime event types">
-              {eventModes.map((mode) => (
-                <span key={mode.title} className="homepage-hero-tag">
-                  {mode.badge}
-                </span>
-              ))}
+      <main className="game-home">
+        <section className="game-lead">
+          <div className="game-intro">
+            <h1>Game day <span>starts here.</span></h1>
+            <p>Host a tailgate, invite your crew, and keep every RSVP in one place. Just here for the game? Find a spot in the lot.</p>
+            <div className="lead-actions">
+              <Link to={createLink} className="gd-link gold">
+                <svg width="19" height="19" viewBox="0 0 20 20" stroke="currentColor" strokeLinecap="round" strokeWidth="2" aria-hidden><path d="M10 3v14M3 10h14"/></svg>
+                Plan your tailgate
+              </Link>
+              <Link to="/discover" className="gd-link soft"><IconCompass />Explore tailgates</Link>
             </div>
-            <Link to={user ? "/tailgates/new" : "/login?mode=signup"} className="primary-button">Plan your tailgate</Link>
-            <p className="homepage-download-label">For fans on game day</p>
-            <div className="homepage-cta-row">
+            <div className="homepage-cta-row game-stores">
               <a href={IOS_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
                 <img src={appStoreBadge} alt="Download on the App Store" />
               </a>
@@ -557,368 +385,96 @@ export default function Home() {
                 <img src={playStoreBadge} alt="Get it on Google Play" />
               </a>
             </div>
-            <div className="homepage-secondary-links">
-              <Link to="/about" className="homepage-inline-link">
-                Get to know TailgateTime
-              </Link>
-            </div>
-            <p><Link to="/pricing">See fees before you host</Link></p>
-            <ProductScreenshots />
           </div>
-        </div>
-      </section>
-
-      <section className="homepage-modes-shell">
-        <div className="homepage-section-header">
-          <h2>Built for every kind of tailgate you want to host</h2>
-          <p>
-            Use the same app whether you are inviting your own crew or opening the lot up to more
-            fans.
-          </p>
-        </div>
-        <div className="homepage-modes-grid">
-          {eventModes.map((mode) => (
-            <article key={mode.title} className="homepage-mode-card">
-              <div className="homepage-mode-topline">
-                <span className="homepage-feature-icon">{mode.icon}</span>
-                <span className="homepage-mode-badge">{mode.badge}</span>
+          <figure className="game-sample" aria-label="Example of a host’s guest list">
+            <img src="/images/lot-at-sunset.jpg" alt="A football and a scarf on a truck bed outside the stadium at sunset" />
+            <figcaption>
+              <div className="sample-caption">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden><path d="M3 2h1v1c6-4 8 3 14 0v9c-6 3-8-4-13 0v6H3z"/></svg>
+                Hosting
               </div>
-              <h3>{mode.title}</h3>
-              <p>{mode.description}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+              <strong>North Lot Cookout</strong>
+              <p><IconLocation size={16} /> North Lot · Gate 3</p>
+              <dl>{[["Going", 7], ["Maybe", 1], ["No reply", 2]].map(([label, count]) => (
+                <div key={label}><dt>{label}</dt><dd>{count}</dd></div>
+              ))}</dl>
+            </figcaption>
+          </figure>
+        </section>
 
-      <section className="homepage-discover-shell">
-        <div className="homepage-discover-card">
-          <div className="homepage-discover-copy">
-            <p className="homepage-kicker">Discover Tailgates</p>
-            <h2>Join open tailgates before game day starts.</h2>
-            <p>
-              Browse public events, compare free and paid options, and lock in your plans with one
-              tap.
-            </p>
-            <div className="homepage-discover-actions">
-              <Link to="/discover" className="primary-button">
-                Explore Tailgates
-              </Link>
-              {!user ? (
-                <Link to="/login?mode=signup" className="homepage-inline-link">
-                  Start Hosting
-                </Link>
-              ) : null}
-            </div>
-          </div>
-          <div className="homepage-discover-grid">
-            {discoverHighlights.map((item) => (
-              <article key={item.title} className="homepage-discover-item">
-                <span className="homepage-feature-icon">{item.icon}</span>
-                <h3>{item.title}</h3>
-                <p>{item.description}</p>
-              </article>
-            ))}
-          </div>
-          <div className="homepage-discover-events" aria-label="Upcoming open tailgates">
-            <div className="homepage-discover-events-header">
-              <div>
-                <span>Upcoming open tailgates</span>
-                <p>Live listings fans can join from Discover.</p>
-              </div>
-              <Link to="/discover">View all</Link>
-            </div>
-            {openListingsLoading ? (
-              <p className="homepage-discover-events-state">Loading upcoming tailgates...</p>
-            ) : openListingsError ? (
-              <p className="homepage-discover-events-state">{openListingsError}</p>
-            ) : upcomingTailgateListings.length > 0 ? (
-              <div className="homepage-discover-events-grid">
-                {upcomingTailgateListings.map((listing) => (
-                  <Link
-                    key={listing.id}
-                    to={paidTailgateLink(listing.id, "discover")}
-                    className="homepage-discover-event-card"
-                    aria-label={`View ${listing.name}`}
-                  >
-                    <div
-                      className={`homepage-discover-event-media ${
-                        listing.coverImageUrl === DEFAULT_TAILGATE_LISTING_COVER
-                          ? "is-logo"
-                          : "has-image"
-                      }`}
-                    >
-                      <img src={listing.coverImageUrl} {...responsiveImage(listing.coverImageUrl)} alt={`${listing.name}${listing.locationSummary ? ` in ${listing.locationSummary}` : ""} — tailgate event cover`} loading="lazy" />
-                    </div>
-                    <div className="homepage-discover-event-heading">
-                      <h3>{listing.name}</h3>
-                      <span
-                        className={`homepage-discover-event-chip ${
-                          listing.visibilityType === "open_paid" ? "paid" : "free"
-                        }`}
-                      >
-                        {listing.visibilityType === "open_paid" ? "Open Paid" : "Open Free"}
-                      </span>
-                    </div>
-                    <p className="homepage-discover-event-date">
-                      {formatDateTimeRange(listing.startDateTime, listing.endDateTime, listing.timeZone)}
-                    </p>
-                    <div className="homepage-discover-event-footer">
-                      <span>{listing.locationSummary ?? "Location coming soon"}</span>
-                      <strong>{listing.priceLabel}</strong>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <p className="homepage-discover-events-state">No upcoming open tailgates yet.</p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section
-        className="homepage-partners-shell"
-        onMouseEnter={() => setPartnerRotationPaused(true)}
-        onMouseLeave={() => setPartnerRotationPaused(false)}
-      >
-        <div className="homepage-section-header homepage-partners-header">
-          <p className="homepage-kicker">{!openListingsLoading && !openListingsError && liveListingCount > 0 ? `${liveListingCount} upcoming public tailgates · ` : ""}{featuredPartners.length} featured communities · One app</p>
-          <h2>Meet the communities making game day better.</h2>
-          <p>
-            From Bills Mafia in the Buffalo lots to a pre-game party in Columbus, meet the hosts bringing fans together. <Link to="/customers">Meet the communities</Link>.
-          </p>
-        </div>
-        <div className="homepage-partner-tabs" role="tablist" aria-label="Featured partners">
-          {featuredPartners.map((partner, index) => (
-            <button
-              key={partner.id}
-              type="button"
-              role="tab"
-              id={`partner-tab-${partner.id}`}
-              aria-controls={`partner-panel-${partner.id}`}
-              aria-selected={index === activePartnerIndex}
-              className={index === activePartnerIndex ? "active" : ""}
-              onClick={() => selectPartner(index)}
-            >
-              <span className="homepage-partner-tab-logo">
-                <img src={partner.logo} alt={`${partner.name} logo`} />
-              </span>
-              <span className="homepage-partner-tab-copy">
-                <strong>{partner.shortName}</strong>
-                <small>Featured community</small>
-              </span>
-              <span className="homepage-partner-tab-marker" aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-        <div className="homepage-partners-grid">
-          <article
-            className="homepage-partner-card featured"
-            role="tabpanel"
-            id={`partner-panel-${activePartner.id}`}
-            aria-labelledby={`partner-tab-${activePartner.id}`}
-          >
-            <div className="homepage-partner-content">
-              <div className="homepage-partner-topline">
-                <span className="homepage-partner-logo">
-                  <img src={activePartner.logo} alt={`${activePartner.name} logo`} />
-                </span>
-                <span>Featured partner</span>
-              </div>
-              <h3>{activePartner.name}</h3>
-              <p>{activePartner.description}</p>
-              <small>{activePartner.location}</small>
-              <div className="homepage-partner-listings" aria-label={`${activePartner.name} listings`}>
-                <div className="homepage-partner-listings-header">
-                  <span>Upcoming listings</span>
-                  <div>
-                    {activePartnerListings.length > 0 ? (
-                      <small>{activePartnerListings.length} live</small>
-                    ) : null}
-                    <Link to={`/discover?host=${encodeURIComponent(activePartner.hostQuery)}`}>
-                      View all
-                    </Link>
-                  </div>
-                </div>
-                {openListingsLoading ? (
-                  <p className="homepage-partner-listing-state">Loading listings...</p>
-                ) : openListingsError ? (
-                  <p className="homepage-partner-listing-state">{openListingsError}</p>
-                ) : activePartnerListings.length > 0 ? (
-                  <div className="homepage-partner-listings-scroll">
-                    {activePartnerListings.map((listing) => (
-                      <Link
-                        key={listing.id}
-                        to={paidTailgateLink(listing.id, "host_page")}
-                        className="homepage-partner-listing-panel"
-                        aria-label={`View ${listing.name}`}
-                      >
-                        <div
-                          className={`homepage-partner-listing-media ${
-                            listing.coverImageUrl === DEFAULT_PARTNER_LISTING_COVER
-                              ? "is-logo"
-                              : "has-image"
-                          }`}
-                        >
-                          <img src={listing.coverImageUrl} {...responsiveImage(listing.coverImageUrl)} alt={`${listing.name}${listing.locationSummary ? ` in ${listing.locationSummary}` : ""} — tailgate event cover`} loading="lazy" />
-                        </div>
-                        <div className="homepage-partner-listing-heading">
-                          <h4>{listing.name}</h4>
-                          <span
-                            className={`homepage-partner-listing-chip ${
-                              listing.visibilityType === "open_paid" ? "paid" : "free"
-                            }`}
-                          >
-                            {listing.visibilityType === "open_paid" ? "Open Paid" : "Open Free"}
-                          </span>
-                        </div>
-                        <p className="homepage-partner-listing-date">
-                          {formatDateTimeRange(listing.startDateTime, listing.endDateTime, listing.timeZone)}
-                        </p>
-                        <div className="homepage-partner-listing-body">
-                          <div className="homepage-partner-listing-copy">
-                            <p>{listing.locationSummary ?? "Location coming soon"}</p>
-                            <p className="homepage-partner-listing-size">
-                              {listing.confirmedCount > 0 ? `${listing.confirmedCount} confirmed` : "See event details"}
-                            </p>
-                          </div>
-                          <div className="homepage-partner-listing-meta">
-                            <strong>{listing.priceLabel}</strong>
-                            <span>View</span>
-                          </div>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="homepage-partner-listing-state">
-                    No upcoming open listings yet.
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="homepage-partner-carousel" aria-label={`${activePartner.name} photos`}>
-              <div className="homepage-partner-carousel-slides">
-                {activePartner.images.map((image, index) => (
-                  <img
-                    key={image.src}
-                    className={`homepage-partner-carousel-image ${
-                      index === activePartnerImage ? "active" : ""
-                    }`}
-                    src={image.src}
-                    {...responsiveImage(image.src)}
-                    loading="lazy"
-                    alt={image.alt}
-                    aria-hidden={index === activePartnerImage ? undefined : "true"}
-                  />
-                ))}
-              </div>
-              <div className="homepage-partner-carousel-controls">
-                <button
-                  type="button"
-                  aria-label={`Show previous ${activePartner.name} photo`}
-                  onClick={showPreviousPartnerImage}
-                >
-                  {"<"}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Show next ${activePartner.name} photo`}
-                  onClick={showNextPartnerImage}
-                >
-                  {">"}
-                </button>
-              </div>
-              <div
-                className="homepage-partner-carousel-dots"
-                aria-label={`${activePartner.name} photo selector`}
-              >
-                <span className="homepage-partner-carousel-count">
-                  Photo {activePartnerImage + 1} of {activePartner.images.length}
-                </span>
-                {activePartner.images.map((image, index) => (
-                  <button
-                    key={image.src}
-                    type="button"
-                    className={index === activePartnerImage ? "active" : ""}
-                    aria-label={`Show ${activePartner.name} photo ${index + 1}`}
-                    aria-current={index === activePartnerImage ? "true" : undefined}
-                    onClick={() => setActivePartnerImage(index)}
-                  >
-                    {index + 1}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </article>
-          <div className="homepage-partner-pagination" aria-live="polite">
-            <span>Partner {activePartnerIndex + 1} of {featuredPartners.length}</span>
-            <div aria-hidden="true">
-              {featuredPartners.map((partner, index) => (
-                <span key={partner.id} className={index === activePartnerIndex ? "active" : ""} />
-              ))}
-            </div>
-
-          </div>
-        </div>
-      </section>
-
-      <section className="homepage-journey-shell">
-        <div className="homepage-section-header">
-          <h2>How TailgateTime Works</h2>
-          <p>Pick the right event format first, then run the whole day from the same place.</p>
-        </div>
-        <div className="homepage-journey-grid">
-          {gameDaySteps.map((step) => (
-            <article key={step.title} className="homepage-journey-card">
-              <h3>{step.title}</h3>
-              <p>{step.description}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="homepage-feature-shell">
-        <div className="homepage-feature-header">
-          <h2>Host tools that actually move fast</h2>
-          <p>Built for invite-only hangouts, open community tailgates, and paid entry events.</p>
-        </div>
-        <div className="homepage-feature-grid">
-          {hostFeatures.map((feature) => (
-            <article key={feature.title} className="homepage-feature-card">
-              <span className="homepage-feature-icon">{feature.icon}</span>
-              <h3>{feature.title}</h3>
-              <p>{feature.description}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <CustomerStories />
-      <HostFaq />
-
-      {!user ? (
-        <section className="homepage-signup-shell">
-          <div className="homepage-signup-card">
-            <p className="homepage-kicker">Start Hosting</p>
-            <h2>Create your host account and launch your next tailgate.</h2>
-            <p>
-              Sign up to send personal invites, publish open free events, or run paid tailgates
-              from one dashboard.
-            </p>
-            <p>Payments are processed through Stripe. <Link to="/pricing">Review fees and refunds</Link> · <a href="/privacy-policy.html">How we handle your data</a></p>
-            <div className="homepage-signup-actions">
-              <Link to="/login?mode=signup" className="public-auth-btn signup">
-                Sign Up
-              </Link>
-              <Link to="/login?mode=login" className="public-auth-btn login">
-                Login
-              </Link>
-            </div>
+        <section className="game-ways">
+          <h2>Who’s coming?</h2>
+          <div>
+            <Link to={createLink}>
+              <IconUser /><h3>Invite only</h3>
+              <p>Share a private link with friends and see who’s bringing a plus-one.</p>
+            </Link>
+            <Link to="/discover">
+              <IconCompass /><h3>Open &amp; free</h3>
+              <p>Welcome new fans to your lot or find a free tailgate near the game.</p>
+            </Link>
+            <Link to="/pricing">
+              <IconPayout /><h3>Ticketed</h3>
+              <p>Set your price, check guests in, and track payouts. See how fees work.</p>
+            </Link>
           </div>
         </section>
-      ) : null}
+
+        {upcomingTailgateListings.length > 0 && (
+          <section className="game-upcoming">
+            <h2>Coming up</h2>
+            <div>{upcomingTailgateListings.map(listing => (
+              <Link key={listing.id} to={paidTailgateLink(listing.id, "discover")}>
+                <img src={listing.coverImageUrl} {...responsiveImage(listing.coverImageUrl)} alt="" loading="lazy" />
+                <strong>{listing.name}</strong>
+                <span>{formatDateTimeRange(listing.startDateTime, listing.endDateTime, listing.timeZone)}</span>
+                <span>{listing.locationSummary ?? "Location coming soon"}</span>
+                <b>{listing.priceLabel}</b>
+              </Link>
+            ))}</div>
+            <Link to="/discover">See {liveListingCount} upcoming {liveListingCount === 1 ? "tailgate" : "tailgates"} →</Link>
+          </section>
+        )}
+
+        <section className="game-communities">
+          <h2>Meet the hosts</h2>
+          <div className="community-options" role="group" aria-label="Featured communities">
+            {featuredPartners.map((partner, index) => (
+              <button key={partner.id} type="button" aria-pressed={activePartnerIndex === index}
+                onClick={() => { setActivePartnerIndex(index); setActivePartnerImage(0); }}>
+                <img src={partner.logo} alt="" loading="lazy" />{partner.shortName}
+              </button>
+            ))}
+          </div>
+          <article>
+            <div className="community-gallery">
+              <img src={photo.src} {...responsiveImage(photo.src)} alt={photo.alt} loading="lazy" />
+              <div>
+                <button type="button" aria-label="Previous photo" onClick={() => setActivePartnerImage((activePartnerImage + activePartner.images.length - 1) % activePartner.images.length)}>‹</button>
+                <span aria-live="polite">{activePartnerImage + 1} / {activePartner.images.length}</span>
+                <button type="button" aria-label="Next photo" onClick={() => setActivePartnerImage((activePartnerImage + 1) % activePartner.images.length)}>›</button>
+              </div>
+            </div>
+            <div className="community-description">
+              <b>{activePartner.location}</b>
+              <h3>{activePartner.name}</h3>
+              <p>{activePartner.description}</p>
+              {openListingsLoading ? <p>Loading listings…</p> : openListingsError ? <p>{openListingsError}</p> :
+                activePartnerListings.map(listing => (
+                  <Link key={listing.id} to={paidTailgateLink(listing.id, "host_page")}>
+                    {listing.name} · {listing.priceLabel}
+                    <small>{formatDateTimeRange(listing.startDateTime, listing.endDateTime, listing.timeZone)} · {listing.confirmedCount} going</small>
+                  </Link>
+                ))}
+              <Link className="gd-link soft" to={`/discover?host=${encodeURIComponent(activePartner.hostQuery)}`}>Find their tailgates →</Link>
+            </div>
+          </article>
+        </section>
+        <ProductScreenshots />
+        <CustomerStories />
+        <HostFaq />
+      </main>
       <SiteFooter />
-    </main>
+    </>
   );
 }

@@ -52,13 +52,13 @@ export default function AnalyticsTracker() {
   const initialMetaPixelPathRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const pagePath = `${location.pathname}${location.search}`;
+    const pagePath = location.pathname;
     const pageTitle = getAnalyticsPageTitle(location.pathname);
 
     applyPageMetadata(location.pathname, pageTitle);
     trackPageView(pagePath);
 
-    if (!isMetaPixelEnabled || typeof window.fbq !== "function") {
+    if (location.search || location.hash || !isMetaPixelEnabled || typeof window.fbq !== "function") {
       return;
     }
 

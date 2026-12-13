@@ -35,24 +35,18 @@ type DialogContextValue = {
 const DialogContext = createContext<DialogContextValue | null>(null);
 
 export function DialogProvider({ children }: { children: React.ReactNode }) {
-  const queueRef = useRef<DialogRequest[]>([]);
-  const [activeDialog, setActiveDialog] = useState<DialogRequest | null>(null);
+  const [queue, setQueue] = useState<DialogRequest[]>([]);
+  const activeDialog = queue[0];
 
   const enqueueDialog = useCallback((request: DialogRequest) => {
-    queueRef.current.push(request);
-    setActiveDialog((current) => {
-      if (current) return current;
-      return queueRef.current.shift() ?? null;
-    });
+    setQueue(current => [...current, request]);
   }, []);
 
   const closeDialog = useCallback((confirmed: boolean) => {
-    setActiveDialog((current) => {
-      if (!current) return current;
-      current.resolve(confirmed);
-      return queueRef.current.shift() ?? null;
-    });
-  }, []);
+    if (!activeDialog) return;
+    activeDialog.resolve(confirmed);
+    setQueue(current => current.filter(request => request !== activeDialog));
+  }, [activeDialog]);
 
   const confirm = useCallback(
     (options: ConfirmDialogOptions) =>
@@ -94,29 +88,27 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
     [alert, confirm]
   );
 
+  const dialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!activeDialog) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      closeDialog(activeDialog.kind === "alert");
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeDialog, closeDialog]);
+    const dialog = dialogRef.current;
+    if (!activeDialog || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [activeDialog]);
 
   return (
     <DialogContext.Provider value={value}>
       {children}
       {activeDialog ? (
-        <div className="create-wizard-modal-overlay app-dialog-overlay" role="dialog" aria-modal="true">
+        <dialog className="gd-dialog" ref={dialogRef} aria-labelledby="dialog-title" aria-describedby="dialog-message"
+          onCancel={event => { event.preventDefault(); closeDialog(activeDialog.kind === "alert"); }}>
           <div className={`create-wizard-modal app-dialog app-dialog-${activeDialog.tone}`}>
             <div className="create-wizard-modal-header">
-              <h3>{activeDialog.title}</h3>
+              <h3 id="dialog-title">{activeDialog.title}</h3>
               {activeDialog.kind === "confirm" ? (
                 <button
                   type="button"
+                  aria-label="Close"
                   className="secondary-button"
                   onClick={() => closeDialog(false)}
                 >
@@ -124,7 +116,7 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
                 </button>
               ) : null}
             </div>
-            <p className="app-dialog-copy">{activeDialog.message}</p>
+            <p className="app-dialog-copy" id="dialog-message">{activeDialog.message}</p>
             <div className="app-dialog-actions">
               {activeDialog.kind === "confirm" ? (
                 <button
@@ -144,7 +136,7 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       ) : null}
     </DialogContext.Provider>
   );
