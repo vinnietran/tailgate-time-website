@@ -13563,10 +13563,11 @@ a.secondary-button {
 
 /* Admin paid-tailgate conversion dashboard */
 .paid-analytics-dashboard {
-  --analytics-ink: #10243e;
-  --analytics-blue: #1d5e94;
-  --analytics-mint: #39d9a1;
-  --analytics-line: #dce6ee;
+  container-type: inline-size;
+  --analytics-ink: var(--gd-ink);
+  --analytics-blue: var(--gd-info);
+  --analytics-mint: var(--gd-teal);
+  --analytics-line: var(--gd-line);
   gap: 1.1rem;
 }
 
@@ -13580,6 +13581,7 @@ a.secondary-button {
 
 .paid-analytics-hero-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 2rem;
@@ -13596,8 +13598,15 @@ a.secondary-button {
 }
 
 .paid-analytics-hero h2 { margin: 0; font-size: clamp(1.75rem, 3vw, 2.5rem); line-height: 1.05; }
+.paid-analytics-hero-heading > div:first-child { flex: 1 0 min(100%, 20rem); }
 .paid-analytics-hero-heading > div > p:last-child { max-width: 610px; margin: 0.55rem 0 0; color: var(--gd-muted); font-size: 1rem; }
-.paid-analytics-hero .admin-console-nav { justify-content: flex-end; }
+.paid-analytics-hero .admin-console-nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 23rem);
+  flex-shrink: 0;
+}
+.paid-analytics-hero .admin-console-nav-link { padding-inline: .6rem; text-align: center; }
 .paid-analytics-hero .admin-console-nav .secondary-button { border-color: var(--gd-line); color: var(--gd-teal); background: var(--gd-surface); }
 
 /* Tailgate creation success + host promotion toolkit */
@@ -13827,6 +13836,7 @@ a.secondary-button {
 
 .paid-analytics-range-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.8rem;
   padding: 0.85rem 1.7rem;
@@ -13834,16 +13844,16 @@ a.secondary-button {
   background: var(--gd-surface);
 }
 
-.paid-analytics-range-bar > span { margin-left: auto; color: var(--gd-ink); font-size: 0.82rem; white-space: nowrap; }
+.paid-analytics-range-bar > span { margin-left: auto; color: var(--gd-ink); font-size: 0.82rem; }
 .paid-analytics-preset-group { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .paid-analytics-preset-group button, .paid-analytics-custom-range button {
-  min-height: 38px; border: 1px solid var(--gd-line); border-radius: 999px; padding: 0 0.9rem;
+  min-height: 44px; border: 1px solid var(--gd-line); border-radius: 999px; padding: .45rem .9rem;
   background: var(--gd-surface); color: var(--gd-teal); font: inherit; font-size: 0.84rem; font-weight: 700; cursor: pointer;
 }
-.paid-analytics-preset-group button.active { border-color: var(--analytics-mint); background: var(--analytics-mint); color: var(--gd-teal); }
+.paid-analytics-preset-group button.active { border-color: var(--gd-teal); background: var(--gd-teal); color: var(--gd-on-teal); }
 .paid-analytics-custom-range { display: flex; align-items: end; gap: 0.45rem; }
 .paid-analytics-custom-range label { display: grid; gap: 0.2rem; color: var(--gd-muted); font-size: 0.72rem; }
-.paid-analytics-custom-range input { min-height: 34px; border: 1px solid var(--gd-line); border-radius: 8px; padding: 0 .5rem; background: var(--gd-screen); color: var(--gd-ink); color-scheme: dark; }
+.paid-analytics-custom-range input { min-height: 34px; border: 1px solid var(--gd-line); border-radius: 8px; padding: 0 .5rem; background: var(--gd-screen); color: var(--gd-ink); }
 .paid-analytics-custom-range button:disabled { opacity: .5; cursor: not-allowed; }
 
 .paid-analytics-loading { border: 1px solid var(--analytics-line); border-radius: 14px; padding: 1rem; background: var(--gd-surface); color: var(--gd-ink); }
@@ -13854,6 +13864,7 @@ a.secondary-button {
 .paid-analytics-summary-card span { margin-top: .5rem; color: var(--gd-muted); font-size: .76rem; }
 
 .paid-analytics-section { padding: 1.35rem; border-radius: 19px; }
+.paid-analytics-section::before { content: none; }
 .paid-analytics-funnel { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .65rem; margin-top: 1rem; }
 .paid-analytics-funnel-stage { position: relative; display: flex; min-width: 0; gap: .7rem; padding: .9rem; border: 1px solid var(--analytics-line); border-radius: 14px; background: var(--gd-surface); }
 .paid-analytics-funnel-stage > span { display: grid; place-items: center; flex: 0 0 28px; height: 28px; border-radius: 8px; background: var(--gd-surface); color: var(--gd-ink); font-size: .76rem; font-weight: 800; }
@@ -13865,11 +13876,11 @@ a.secondary-button {
 .paid-analytics-funnel-rate small { font-size: .55rem; }
 
 .paid-analytics-chart-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .75rem; margin-top: 1rem; }
-.paid-analytics-chart-card { min-width: 0; padding: .95rem; border: 1px solid var(--analytics-line); border-radius: 14px; background: #f9fbfc; }
-.paid-analytics-chart-card p { margin: 0; color: #657b8c; font-size: .8rem; }
+.paid-analytics-chart-card { min-width: 0; padding: .95rem; border: 1px solid var(--analytics-line); border-radius: 14px; background: var(--gd-surface); }
+.paid-analytics-chart-card p { margin: 0; color: var(--gd-muted); font-size: .8rem; }
 .paid-analytics-chart-card > div:first-child strong { display: block; margin-top: .25rem; color: var(--analytics-ink); font-size: 1.35rem; }
-.paid-analytics-chart { height: 88px; display: flex; align-items: end; gap: 3px; margin-top: .8rem; border-bottom: 1px solid #ccd9e1; }
-.paid-analytics-chart span { flex: 1; min-width: 3px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg,var(--analytics-mint),var(--analytics-blue)); }
+.paid-analytics-chart { height: 88px; display: flex; align-items: end; gap: min(3px, 1%); margin-top: .8rem; border-bottom: 1px solid var(--analytics-line); }
+.paid-analytics-chart span { flex: 1; min-width: 0; border-radius: 3px 3px 0 0; background: linear-gradient(180deg,var(--analytics-mint),var(--analytics-blue)); }
 
 .paid-analytics-toolbar { display: flex; align-items: end; gap: .75rem; margin: 1rem 0; }
 .paid-analytics-toolbar label { display: grid; gap: .3rem; min-width: 220px; color: var(--gd-muted); font-size: .78rem; font-weight: 700; }
@@ -13954,9 +13965,8 @@ a.secondary-button {
 
 .platform-metrics-trend-card .admin-metrics-trend-card-header {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: .75rem;
+  flex-direction: column;
+  gap: .4rem;
 }
 
 .platform-metrics-trend-card .admin-metrics-trend-card-header p {
@@ -13974,20 +13984,20 @@ a.secondary-button {
 
 .platform-metrics-trend-card .admin-metrics-trend-card-header > span,
 .platform-metrics-trend-card .admin-metrics-trend-footer span {
-  color: var(--gd-ink);
+  color: var(--gd-muted);
   font-size: .76rem;
 }
 
 .platform-metrics-trend-card .admin-metrics-trend-bars {
   height: 90px;
-  gap: 3px;
+  gap: min(3px, 1%);
   margin-top: auto;
   padding-top: 0;
-  border-bottom: 1px solid #ccd9e1;
+  border-bottom: 1px solid var(--analytics-line);
 }
 
 .platform-metrics-trend-card .admin-metrics-trend-bar {
-  min-width: 3px;
+  min-width: 0;
   min-height: 5px;
   border-radius: 3px 3px 0 0;
   background: linear-gradient(180deg, var(--analytics-mint), var(--analytics-blue));
@@ -14061,18 +14071,19 @@ a.secondary-button {
   background: var(--gd-surface);
 }
 
-@media (max-width: 1100px) {
+@container (width < 54rem) {
   .paid-analytics-summary-grid,.paid-analytics-chart-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .paid-analytics-funnel { grid-template-columns: 1fr; }
   .paid-analytics-funnel-stage p { min-height: auto; }
   .paid-analytics-funnel-rate { top: auto; right: 1rem; bottom: -.72rem; transform: translateY(50%); }
   .paid-analytics-event-detail-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
-  .platform-metrics-overview-grid { grid-template-columns: 1fr; }
+  .platform-metrics-overview-grid, .platform-metrics-revenue-card .admin-metrics-note-grid { grid-template-columns: 1fr; }
 }
 
-@media (max-width: 720px) {
-  .paid-analytics-hero-heading,.paid-analytics-range-bar { align-items: stretch; flex-direction: column; padding: 1.15rem; }
-  .paid-analytics-hero .admin-console-nav { justify-content: flex-start; }
+@container (width < 38rem) {
+  .paid-analytics-hero-heading,.paid-analytics-range-bar { align-items: stretch; flex-direction: column; gap: 1rem; padding: min(1.15rem, 5vw); }
+  .paid-analytics-hero-heading > div:first-child { flex: auto; }
+  .paid-analytics-hero .admin-console-nav { width: 100%; }
   .paid-analytics-range-bar > span { margin-left: 0; }
   .paid-analytics-custom-range { align-items: stretch; flex-direction: column; }
   .paid-analytics-summary-grid,.paid-analytics-chart-grid,.paid-analytics-bottom-grid,.paid-analytics-event-detail-grid { grid-template-columns: 1fr; }
@@ -14082,7 +14093,14 @@ a.secondary-button {
   .paid-analytics-event-detail-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .paid-analytics-mini-table > div { grid-template-columns: 1.4fr 1fr; }
   .platform-metrics-leader-grid,.platform-metrics-activity-list { grid-template-columns: 1fr; }
-  .platform-metrics-trend-card .admin-metrics-trend-card-header { flex-direction: column; }
+  .platform-metrics-revenue-card .section-header { flex-wrap: wrap; }
+}
+
+@container (width < 19rem) {
+  .paid-analytics-hero .admin-console-nav { grid-template-columns: 1fr; }
+  .paid-analytics-summary-card, .paid-analytics-section, .platform-metrics-overview-grid .paid-analytics-section { padding: 16px; }
+  .platform-metrics-dashboard .admin-metrics-detail-row { flex-direction: column; }
+  .platform-metrics-dashboard .admin-metrics-detail-row strong { white-space: normal; }
 }
 
 /* Host page designer and guest navigation */

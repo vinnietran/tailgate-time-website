@@ -8,6 +8,12 @@ import { useAuth } from "../hooks/useAuth";
 import { useUnreadNotificationsCount } from "../hooks/useUnreadNotificationsCount";
 import { auth } from "../lib/firebase";
 
+const adminMenuItems = [
+  { label: "Admin Metrics", path: "/admin/metrics" },
+  { label: "Ops console", path: "/admin/ops" },
+  { label: "Spotlight editor", path: "/admin/spotlight" }
+];
+
 export default function HeaderActions() {
   const navigate = useNavigate();
   const { user, isAdmin } = useAuth();
@@ -116,32 +122,20 @@ export default function HeaderActions() {
                 >
                   View profile
                 </button>
-                {isAdmin ? (
-                  <>
-                    <button
-                      type="button"
-                      className="account-menu-item"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        navigate("/admin/ops");
-                      }}
-                    >
-                      Ops console
-                    </button>
-                    <button
-                      type="button"
-                      className="account-menu-item"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        navigate("/admin/spotlight");
-                      }}
-                    >
-                      Spotlight editor
-                    </button>
-                  </>
-                ) : null}
+                {isAdmin && adminMenuItems.map(({ label, path }) => (
+                  <button
+                    key={path}
+                    type="button"
+                    className="account-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      navigate(path);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
                 <button
                   type="button"
                   className="account-menu-item danger"
