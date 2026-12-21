@@ -35,14 +35,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     setAdminLoading(true);
+    setIsAdmin(false);
     try {
-      const snapshot = await getDoc(doc(db, "users", currentUser.uid));
-      setIsAdmin(snapshot.exists() && snapshot.data()?.admin === true);
+      const token = await currentUser.getIdTokenResult();
+      const admin = token.claims.admin === true ||
+        (await getDoc(doc(db, "users", currentUser.uid))).data()?.admin === true;
+      if (auth?.currentUser === currentUser) setIsAdmin(admin);
     } catch (error) {
       console.error("Failed to resolve admin access", error);
-      setIsAdmin(false);
+      if (auth?.currentUser === currentUser) setIsAdmin(false);
     } finally {
-      setAdminLoading(false);
+      if (auth?.currentUser === currentUser) setAdminLoading(false);
     }
   }, []);
 

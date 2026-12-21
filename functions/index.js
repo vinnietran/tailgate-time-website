@@ -590,3 +590,5 @@ exports.resolveEventTimeZone = onCall(
 );
 
 Object.assign(exports, require("./event-views").install(db, eventVisibility));
+
+Object.assign(exports, require("./admin-metric-rows").install(db));

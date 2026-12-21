@@ -36,6 +36,7 @@ function getAnalyticsPageTitle(pathname: string) {
     { path: "/user-guide", title: "User Guide" },
     { path: "/admin/spotlight", title: "Admin Spotlight" },
     { path: "/admin/metrics", title: "Admin Metrics" },
+    { path: "/admin/metrics/:metric", title: "Metric details" },
     { path: "/admin/ticket-analytics", title: "Paid Event Analytics" },
     { path: "/admin/ops", title: "Admin Ops" }
   ];
@@ -56,6 +57,9 @@ export default function AnalyticsTracker() {
     const pageTitle = getAnalyticsPageTitle(location.pathname);
 
     applyPageMetadata(location.pathname, pageTitle);
+    // Do not send event page views from these admin reports.
+    if (pagePath.startsWith("/admin/metrics/") ||
+        (matchPath("/tailgates/:id", pagePath) && new URLSearchParams(location.search).get("view") === "admin")) return;
     trackPageView(pagePath);
 
     if (location.search || location.hash || !isMetaPixelEnabled || typeof window.fbq !== "function") {

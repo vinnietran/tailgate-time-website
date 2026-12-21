@@ -261,7 +261,7 @@ function normalizeHost(id: string, data: Record<string, unknown>): AdminMetricsH
   };
 }
 
-function normalizeTailgate(id: string, data: Record<string, unknown>): AdminMetricsTailgate {
+export function normalizeTailgate(id: string, data: Record<string, unknown>): AdminMetricsTailgate {
   return {
     id,
     tailgateEventId: firstString(data.tailgateEventId) || id,

@@ -2,6 +2,7 @@
 
 const { HttpsError, onCall } = require("firebase-functions/v2/https");
 const { timingSafeEqual } = require("node:crypto");
+const { requireMetricsViewer } = require("./metrics-access");
 
 const list = value => Array.isArray(value) ? value : [];
 const text = (...args) => args.find(value => typeof value === "string" && value.trim())?.trim();
@@ -168,6 +169,13 @@ function scopedView(id, data, uid, params, ticket, isPublic, detail) {
   return { event, canManage };
 }
 
+function validateEventId(eventId) {
+  if (typeof eventId !== "string" || !eventId.trim() || eventId.length > 512 ||
+      eventId.includes("/") || eventId === "." || eventId === "..") {
+    throw new HttpsError("invalid-argument", "Invalid tailgate link.");
+  }
+}
+
 function install(db, eventVisibility) {
   const options = { region: "us-central1", invoker: "public", maxInstances: 10, timeoutSeconds: 30 };
   const source = db.collection("tailgateEvents");
@@ -185,11 +193,27 @@ function install(db, eventVisibility) {
       }
       return { events };
     }),
+    getAdminTailgateView: onCall(options, async request => {
+      requireMetricsViewer(request);
+      const { eventId } = request.data || {};
+      validateEventId(eventId);
+      const data = (await source.doc(eventId).get()).data();
+      if (!data) throw new HttpsError("not-found", "Tailgate not found.");
+
+      // Do not resolve a guest or manager role, even when the admin is also the host.
+      const event = projectEvent(eventId, data, { detail: true });
+      if (data.canceledAt || data.cancelledAt || data.isCancelled === true || data.isCanceled === true) {
+        event.status = "cancelled";
+      }
+      if (data.isPrivate === true || /^(invite[ _-]only|private)$/i.test(text(data.accessType))) {
+        event.visibilityType = "private";
+      }
+      return { event, canManage: false };
+    }),
     getTailgateView: onCall(options, async request => {
       const { eventId, guestId, token } = request.data || {};
-      if (typeof eventId !== "string" || !eventId.trim() || eventId.length > 512 ||
-          eventId.includes("/") || eventId === "." || eventId === ".." ||
-          (guestId != null && typeof guestId !== "string") || (token != null && typeof token !== "string")) {
+      validateEventId(eventId);
+      if ((guestId != null && typeof guestId !== "string") || (token != null && typeof token !== "string")) {
         throw new HttpsError("invalid-argument", "Invalid tailgate link.");
       }
       const uid = request.auth?.uid;

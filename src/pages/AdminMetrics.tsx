@@ -1,5 +1,8 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useMemo } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { adminEventPath, metricPath, type Metric } from "../utils/metricLinks";
+import { IconChevronLeft } from "../components/Icons";
+import "../styles/metric-details.css";
 import AppShell from "../components/AppShell";
 import AdminConsoleNav from "../components/AdminConsoleNav";
 import TopBar from "../components/TopBar";
@@ -35,6 +38,10 @@ type TrendCardDefinition = {
 };
 
 type MetricCardTone = "success" | "warning" | "danger";
+
+const TREND_TARGETS: Record<TrendMetricKey, Metric> = {
+  usersCreated: "users", tailgatesCreated: "created", ticketsSold: "tickets", grossRevenueCents: "gross"
+};
 
 const TREND_CARD_DEFINITIONS: TrendCardDefinition[] = [
   {
@@ -111,12 +118,12 @@ function buildFilledDailySeries(
 ): FilledDailyBucket[] {
   const bucketsByDate = new Map(dailyBuckets.map((bucket) => [bucket.dateKey, bucket]));
   const series: FilledDailyBucket[] = [];
-  const formatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+  const formatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
   for (let offset = days - 1; offset >= 0; offset -= 1) {
     const date = new Date();
-    date.setHours(0, 0, 0, 0);
-    date.setDate(date.getDate() - offset);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCDate(date.getUTCDate() - offset);
     const dateKey = date.toISOString().slice(0, 10);
     const bucket = bucketsByDate.get(dateKey);
     series.push({
@@ -174,7 +181,16 @@ function TrendBars({
   );
 }
 
+function MetricLink({ to, label }: { to: string; label: string }) {
+  return (
+    <Link className="metric-link" to={to} state={{ fromMetrics: true }}>
+      {label}<IconChevronLeft size={16} />
+    </Link>
+  );
+}
+
 function MetricCard({
+  metric,
   label,
   value,
   helper,
@@ -184,17 +200,22 @@ function MetricCard({
   value: string;
   helper: string;
   tone?: MetricCardTone;
+  metric: Metric;
 }) {
   return (
-    <article className={`paid-analytics-summary-card platform-metrics-summary-card ${tone ? `is-${tone}` : ""}`}>
-      <p>{label}</p>
-      <strong>{value}</strong>
-      <span>{helper}</span>
-    </article>
+    <Link className="metric-card-link" to={metricPath(metric)} state={{ fromMetrics: true }}
+      aria-label={label} aria-describedby={`metric-value-${metric}`}>
+      <article className={`paid-analytics-summary-card platform-metrics-summary-card ${tone ? `is-${tone}` : ""}`}>
+        <p>{label}<IconChevronLeft size={16} /></p>
+        <strong id={`metric-value-${metric}`}>{value}</strong>
+        <span>{helper}</span>
+      </article>
+    </Link>
   );
 }
 
 function DetailMetricRow({
+  metric,
   label,
   value,
   helper
@@ -202,11 +223,12 @@ function DetailMetricRow({
   label: string;
   value: string;
   helper: string;
+  metric: Metric;
 }) {
   return (
     <div className="admin-metrics-detail-row">
       <div className="admin-metrics-detail-copy">
-        <span>{label}</span>
+        <MetricLink to={metricPath(metric)} label={label} />
         <small>{helper}</small>
       </div>
       <strong>{value}</strong>
@@ -228,7 +250,12 @@ function TrendCard({
     <article className="paid-analytics-chart-card platform-metrics-trend-card">
       <div className="admin-metrics-trend-card-header">
         <div>
-          <p>{definition.label}</p>
+          <p>
+            <MetricLink
+              to={metricPath(TREND_TARGETS[definition.key], { days: series.length === 7 ? 7 : 30 })}
+              label={definition.label}
+            />
+          </p>
           <strong>{definition.valueFormatter(total)}</strong>
         </div>
         <span>{definition.helper}</span>
@@ -263,8 +290,12 @@ function ActivityRow({ item }: { item: AdminMetricsActivity }) {
         {typeof item.amountCents === "number" ? <span>{formatCurrencyFromCents(item.amountCents)}</span> : null}
       </div>
       {item.relatedTailgateId ? (
-        <Link className="admin-ops-inline-link" to={`/tailgates/${item.relatedTailgateId}`}>
+        <Link className="admin-ops-inline-link" to={adminEventPath(item.relatedTailgateId)} state={{ fromMetrics: true }}>
           Open tailgate
+        </Link>
+      ) : item.type === "user_created" && item.relatedUserId ? (
+        <Link className="admin-ops-inline-link" to={metricPath("host", { host: item.relatedUserId })} state={{ fromMetrics: true }}>
+          View hosted tailgates
         </Link>
       ) : null}
     </article>
@@ -291,7 +322,7 @@ function TailgateRow({ item }: { item: AdminMetricsTailgate }) {
         <span>{formatCurrencyFromCents(item.grossRevenueCents)} gross</span>
         <span>{formatCompactNumber(item.feedPostsCount)} posts</span>
       </div>
-      <Link className="admin-ops-inline-link" to={`/tailgates/${item.tailgateEventId}`}>
+      <Link className="admin-ops-inline-link" to={adminEventPath(item.tailgateEventId)} state={{ fromMetrics: true }}>
         Open tailgate
       </Link>
     </article>
@@ -301,7 +332,9 @@ function TailgateRow({ item }: { item: AdminMetricsTailgate }) {
 export default function AdminMetrics() {
   const { user } = useAuth();
   const firstName = getFirstName(user?.displayName ?? user?.email ?? "Admin");
-  const [rangeDays, setRangeDays] = useState<7 | 30>(30);
+  const [params, setParams] = useSearchParams();
+  const rangeDays = params.get("range") === "7" ? 7 : 30;
+  const setRangeDays = (days: 7 | 30) => setParams({ range: String(days) }, { replace: true });
   const { summary, dailyBuckets, topHosts, largestUpcomingTailgates, recentActivity, loading, error } =
     useAdminMetricsDashboard();
 
@@ -324,46 +357,54 @@ export default function AdminMetrics() {
       ? summary.estimatedTailgateSizeTotal / summary.estimatedTailgateSizeKnownCount
       : null;
 
-  const summaryCards = [
+  const summaryCards: Array<{ metric: Metric; label: string; value: string; helper: string; tone?: MetricCardTone }> = [
     {
+      metric: "users",
       label: "Total users",
       value: formatCompactNumber(summary.totalUsers),
       helper: `${formatCompactNumber(newUsersLast7Days)} new in the last 7 days`,
       tone: "success" as const
     },
     {
+      metric: "tailgates",
       label: "Total tailgates",
       value: formatCompactNumber(summary.totalTailgates),
       helper: `${formatCompactNumber(tailgatesCreatedLast7Days)} created in the last 7 days`
     },
     {
+      metric: "upcoming",
       label: "Upcoming tailgates",
       value: formatCompactNumber(summary.upcomingTailgates),
       helper: `${formatCompactNumber(summary.upcomingTailgatesWithoutEngagement)} with no engagement yet`,
       tone: summary.upcomingTailgatesWithoutEngagement > 0 ? ("warning" as const) : undefined
     },
     {
+      metric: "tickets",
       label: "Total tickets sold",
       value: formatCompactNumber(summary.totalTicketsSold),
       helper: "Confirmed ticket purchases only"
     },
     {
+      metric: "gross",
       label: "Gross ticket revenue",
       value: formatCurrencyFromCents(summary.grossRevenueCents),
       helper: `${formatCurrencyFromCents(grossRevenueLast30Days)} in the last 30 days`,
       tone: "success" as const
     },
     {
+      metric: "fees",
       label: "Platform fee revenue",
       value: formatCurrencyFromCents(summary.platformFeeRevenueCents),
       helper: `${formatCurrencyFromCents(platformFeesLast30Days)} in the last 30 days`
     },
     {
+      metric: "stripe",
       label: "Stripe-connected hosts",
       value: formatCompactNumber(summary.stripeConnectedHosts),
       helper: `${formatCompactNumber(summary.pendingPayoutTailgates)} pending payout tailgates`
     },
     {
+      metric: "refunds",
       label: "Refunded revenue",
       value: formatCurrencyFromCents(summary.refundedRevenueCents),
       helper: `${formatCompactNumber(summary.refundedTickets)} refunded tickets`,
@@ -379,7 +420,7 @@ export default function AdminMetrics() {
             <div>
               <p className="paid-analytics-eyebrow">Admin · Platform overview</p>
               <h2>Platform Metrics</h2>
-              <p>Track audience growth, event supply, ticket revenue, and operating health.</p>
+              <p>Choose a metric to see the people, tailgates or transactions behind it.</p>
             </div>
             <AdminConsoleNav />
           </div>
@@ -419,6 +460,7 @@ export default function AdminMetrics() {
             {summaryCards.map((metric) => (
               <MetricCard
                 key={metric.label}
+                metric={metric.metric}
                 label={metric.label}
                 value={metric.value}
                 helper={metric.helper}
@@ -458,17 +500,17 @@ export default function AdminMetrics() {
             </div>
             <div className="admin-metrics-breakdown-list">
               <div className="admin-metrics-breakdown-row">
-                <span>Private</span>
+                <MetricLink to={metricPath("private")} label="Private" />
                 <strong>{formatCompactNumber(summary.totalPrivateTailgates)}</strong>
                 <small>{formatPercent(summary.totalPrivateTailgates, summary.totalTailgates)}</small>
               </div>
               <div className="admin-metrics-breakdown-row">
-                <span>Open free</span>
+                <MetricLink to={metricPath("open_free")} label="Open free" />
                 <strong>{formatCompactNumber(summary.totalOpenFreeTailgates)}</strong>
                 <small>{formatPercent(summary.totalOpenFreeTailgates, summary.totalTailgates)}</small>
               </div>
               <div className="admin-metrics-breakdown-row">
-                <span>Open paid</span>
+                <MetricLink to={metricPath("open_paid")} label="Open paid" />
                 <strong>{formatCompactNumber(summary.totalOpenPaidTailgates)}</strong>
                 <small>{formatPercent(summary.totalOpenPaidTailgates, summary.totalTailgates)}</small>
               </div>
@@ -484,16 +526,19 @@ export default function AdminMetrics() {
             </div>
             <div className="admin-metrics-detail-list">
               <DetailMetricRow
+                metric="size"
                 label="Avg tailgate size"
                 value={avgTailgateSize == null ? "N/A" : avgTailgateSize.toFixed(1)}
                 helper="Confirmed tickets / RSVP counts"
               />
               <DetailMetricRow
+                metric="posts"
                 label="Total feed posts"
                 value={formatCompactNumber(summary.totalFeedPosts)}
                 helper="Across all event feeds"
               />
               <DetailMetricRow
+                metric="quiet"
                 label="No-engagement upcoming"
                 value={formatCompactNumber(summary.upcomingTailgatesWithoutEngagement)}
                 helper="Zero estimated attendees"
@@ -510,16 +555,19 @@ export default function AdminMetrics() {
             </div>
             <div className="admin-metrics-detail-list">
               <DetailMetricRow
+                metric="stripe"
                 label="Stripe-connected hosts"
                 value={formatCompactNumber(summary.stripeConnectedHosts)}
                 helper="Hosts ready to receive payouts"
               />
               <DetailMetricRow
+                metric="pending"
                 label="Pending payout tailgates"
                 value={formatCompactNumber(summary.pendingPayoutTailgates)}
                 helper="Paid events with pending payout status"
               />
               <DetailMetricRow
+                metric="failed"
                 label="Failed payout tailgates"
                 value={formatCompactNumber(summary.failedPayoutTailgates)}
                 helper="Requires operational follow-up"
@@ -543,7 +591,10 @@ export default function AdminMetrics() {
                 {topHosts.map((host) => (
                   <div className="platform-metrics-ranking-row" key={host.id}>
                     <div>
-                        <h3>{host.displayNameSnapshot}</h3>
+                        <h3><MetricLink
+                          to={metricPath("host", { host: host.hostUserId })}
+                          label={host.displayNameSnapshot}
+                        /></h3>
                         <small>
                           {host.stripeConnected === null
                             ? "Stripe status unavailable"
@@ -609,16 +660,19 @@ export default function AdminMetrics() {
           </div>
           <div className="admin-metrics-note-grid">
             <DetailMetricRow
+              metric="gross"
               label="Gross revenue"
               value={formatCurrencyFromCentsExact(summary.grossRevenueCents)}
               helper="Confirmed volume before refunds"
             />
             <DetailMetricRow
+              metric="fees"
               label="Platform fees"
               value={formatCurrencyFromCentsExact(summary.platformFeeRevenueCents)}
               helper="Recorded fees collected"
             />
             <DetailMetricRow
+              metric="refunds"
               label="Refunded revenue"
               value={formatCurrencyFromCentsExact(summary.refundedRevenueCents)}
               helper="Tracked separately from sold totals"

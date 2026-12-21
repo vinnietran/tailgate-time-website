@@ -1,5 +1,5 @@
 import { Suspense, lazy, type ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
 import { AuthProvider } from "./hooks/useAuth";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AdminRoute } from "./components/AdminRoute";
@@ -25,6 +25,8 @@ const UserGuide = lazy(() => import("./pages/UserGuide"));
 const Marketing = lazy(() => import("./pages/Marketing"));
 const About = lazy(() => import("./pages/About"));
 const AdminSpotlight = lazy(() => import("./pages/AdminSpotlight"));
+const AdminMetricList = lazy(() => import("./pages/AdminMetricList"));
+const AdminEventPage = lazy(() => import("./pages/AdminEventPage"));
 const AdminMetrics = lazy(() => import("./pages/AdminMetrics"));
 const AdminOps = lazy(() => import("./pages/AdminOps"));
 const AdminTicketAnalytics = lazy(() => import("./pages/AdminTicketAnalytics"));
@@ -32,6 +34,13 @@ const PublicHostPage = lazy(() => import("./pages/PublicHostPage"));
 const HostPageSettings = lazy(() => import("./pages/HostPageSettings"));
 const HostPromotionPage = lazy(() => import("./pages/HostPromotionPage"));
 const TailgateCreatedSuccess = lazy(() => import("./pages/TailgateCreatedSuccess"));
+
+function EventPage() {
+  const [params] = useSearchParams();
+  return params.get("view") === "admin"
+    ? <AdminRoute><AdminEventPage /></AdminRoute>
+    : <TailgateDetails />;
+}
 
 function RouteFallback() {
   return <div className="page-shell" aria-busy="true" />;
@@ -109,7 +118,7 @@ export default function App() {
           />
           <Route
             path="/tailgates/:id"
-            element={withSuspense(<TailgateDetails />)}
+            element={withSuspense(<EventPage />)}
           />
           <Route
             path="/tailgates/:id/edit"
@@ -186,6 +195,10 @@ export default function App() {
                 <AdminMetrics />
               </AdminRoute>
             )}
+          />
+          <Route
+            path="/admin/metrics/:metric"
+            element={withSuspense(<AdminRoute><AdminMetricList /></AdminRoute>)}
           />
           <Route
             path="/admin/ticket-analytics"
