@@ -2,7 +2,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { install } = require("../event-views");
 
-const admin = { uid: "staff", token: { admin: true } };
+const { viewerFor } = require("./metrics-viewer");
+const viewer = viewerFor("staff");
 
 function fixture(data) {
   const reads = [];
@@ -27,7 +28,23 @@ test("admin view checks authentication and the server claim before any event loo
     await assert.rejects(getAdminTailgateView.run({ auth, data }), { code: "unauthenticated" });
   }
   for (const claim of [undefined, false, 1, "true"]) {
-    const auth = { uid: "host", token: { admin: claim, metricsViewer: claim } };
+    const auth = { ...viewer, token: { ...viewer.token, admin: true, metricsViewer: claim } };
+    await assert.rejects(getAdminTailgateView.run({ auth, data }), { code: "permission-denied" });
+  }
+  assert.deepEqual(reads, []);
+});
+
+test("another admin or viewer cannot use the private event endpoint", async () => {
+  const { getAdminTailgateView, reads } = fixture({});
+  const data = { eventId: "event", auth: viewer };
+  for (const auth of [
+    { ...viewer, uid: "another-account" },
+    { ...viewer, uid: "another-admin", token: { ...viewer.token, admin: true } },
+    { ...viewer, token: { ...viewer.token, email: "another@example.test" } },
+    { ...viewer, token: { ...viewer.token, aud: "unknown-project" } },
+    { ...viewer, token: { ...viewer.token, email: undefined } },
+    { ...viewer, token: { admin: true } }
+  ]) {
     await assert.rejects(getAdminTailgateView.run({ auth, data }), { code: "permission-denied" });
   }
   assert.deepEqual(reads, []);
@@ -35,7 +52,7 @@ test("admin view checks authentication and the server claim before any event loo
 
 test("a signed metrics viewer can inspect an invite-only event without becoming a guest", async () => {
   const api = fixture({ visibilityType: "private", hostId: "host", attendees: [] });
-  const request = { auth: { uid: "reader", token: { metricsViewer: true } }, data: { eventId: "event" } };
+  const request = { auth: viewerFor("reader"), data: { eventId: "event" } };
   const { event, canManage } = await api.getAdminTailgateView.run(request);
   assert.equal(event.visibilityType, "private");
   assert.equal(event.attendees, undefined);
@@ -45,7 +62,7 @@ test("a signed metrics viewer can inspect an invite-only event without becoming 
 
 test("admin view accepts one document ID and handles deleted events", async () => {
   const { getAdminTailgateView, reads } = fixture(undefined);
-  const lookup = eventId => getAdminTailgateView.run({ auth: admin, data: { eventId } });
+  const lookup = eventId => getAdminTailgateView.run({ auth: viewer, data: { eventId } });
   for (const id of [undefined, {}, 5, "", " ", ".", "..", "one/sub/two", "a".repeat(513)]) {
     await assert.rejects(lookup(id), { code: "invalid-argument" });
   }
@@ -64,7 +81,7 @@ test("private admin detail includes counts but no guest, invitation or managemen
   });
   for (const uid of ["staff", "host", "secret-guest"]) {
     const { event, canManage } = await getAdminTailgateView.run({
-      auth: { ...admin, uid },
+      auth: viewerFor(uid),
       data: { eventId: "event", guestId: "primary", token: "secret-invite", canManage: true }
     });
     assert.equal(canManage, false);
@@ -82,12 +99,12 @@ test("private admin detail includes counts but no guest, invitation or managemen
 test("admin detail supports public and cancelled events without changing the ordinary guest route", async () => {
   for (const visibilityType of ["open_paid", "open_free"]) {
     const { getAdminTailgateView } = fixture({ visibilityType });
-    const view = await getAdminTailgateView.run({ auth: admin, data: { eventId: "open" } });
+    const view = await getAdminTailgateView.run({ auth: viewer, data: { eventId: "open" } });
     assert.equal(view.event.visibilityType, visibilityType);
     assert.equal(view.canManage, false);
   }
   const api = fixture({ accessType: "invite-only", cancelledAt: new Date() });
-  const request = { auth: admin, data: { eventId: "private" } };
+  const request = { auth: viewer, data: { eventId: "private" } };
   const { event } = await api.getAdminTailgateView.run(request);
   assert.equal(event.visibilityType, "private");
   assert.equal(event.status, "cancelled");

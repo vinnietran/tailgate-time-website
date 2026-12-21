@@ -8,17 +8,20 @@ its existing invitation and guest checks.
 
 ## Permissions and release
 
-The dashboard remains available to users with the existing admin profile flag
-or a Firebase Auth `admin` claim. The server requires a signed `admin: true`
-or `metricsViewer: true` custom claim for both new callables. A profile is
-user-editable and cannot authorize private event fields, user lists or
-transactions. In particular, do not copy profile flags into Auth claims.
+The existing dashboard and summaries use the admin profile flag or the
+Firebase Auth `admin` claim. Both new callables also check a separate
+server-issued `metricsViewer: true` claim and the owner's project, UID and
+email from the verified ID token. A general admin claim, an editable profile
+or a viewer claim assigned to a different account cannot unlock these calls.
 
-For an existing dashboard administrator who needs read-only drill-down, verify
-their account independently in the target project and use the narrower
-`metricsViewer` claim. Preserve unrelated claims. Refresh the sign-in session
-after a claim change. The viewer claim alone does not grant dashboard access or
-unlock other web admin routes. Authorization is separate in QA and production.
+Each entry in `functions/metrics-owner.json` is the SHA-256 hex digest of
+`JSON.stringify([projectId, uid, email.trim().toLowerCase()])`. This keeps
+personal identifiers out of source. Unknown projects, replacement accounts
+and changed email addresses fail closed. Changing owners requires verifying
+the new identity independently and updating the binding for that project.
+Never assign claims from profile flags. Preserve unrelated claims and refresh
+the sign-in session after a change. A viewer claim alone does not grant
+dashboard access or unlock other admin routes.
 
 For releases, target the website functions `getAdminMetricRows` and
 `getAdminTailgateView` before the matching Hosting build. Use the mode file

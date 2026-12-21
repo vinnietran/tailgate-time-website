@@ -6,8 +6,8 @@ const { FieldPath } = require("firebase-admin/firestore");
 const { install } = require("../admin-metric-rows");
 
 const secret = "do-not-return";
-const admin = { uid: "admin", token: { admin: true } };
-const viewer = { uid: "viewer", token: { metricsViewer: true } };
+const { viewerFor } = require("./metrics-viewer");
+const viewer = viewerFor("viewer");
 const day = 86400000;
 const today = Math.floor(Date.now() / day) * day;
 const ago = days => new Date(today - days * day).toISOString();
@@ -53,7 +53,7 @@ function fixture(store = {}, events = {}) {
     }
   };
   const api = install(db);
-  const run = async (data, auth = admin) => {
+  const run = async (data, auth = viewer) => {
     const response = await api.getAdminMetricRows.run({ data, auth });
     assert.ok(!JSON.stringify(response).includes(secret));
     return response;
@@ -66,6 +66,10 @@ test("server claims and allowable metrics are checked before any reads", async (
   await assert.rejects(run({ kind: "users" }, null), { code: "unauthenticated" });
   await assert.rejects(run({ kind: "sales", admin: true }, { uid: "self", token: {} }), { code: "permission-denied" });
   await assert.rejects(run({ kind: "sales" }, { uid: "self", token: { admin: "true" } }), { code: "permission-denied" });
+  await assert.rejects(run({ kind: "users" }, { ...viewer, uid: "someone-else" }), { code: "permission-denied" });
+  await assert.rejects(run({ kind: "sales" }, {
+    ...viewer, token: { ...viewer.token, metricsViewer: false, admin: true }
+  }), { code: "permission-denied" });
   for (const data of [
     { kind: "unknown" }, { kind: "__proto__" }, { kind: "users", days: 8 },
     { kind: "refunds", days: 7 }, { kind: "stripe", cursor: "bad" },
