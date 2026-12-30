@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://tailgate-time.com/sitemap.xml
+Sitemap: https://tailgate-time.com/sitemap-hosts.xml

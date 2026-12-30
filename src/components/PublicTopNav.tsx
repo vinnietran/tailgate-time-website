@@ -19,7 +19,7 @@ export function PublicTopNav() {
           <NavLink to="/about">About</NavLink>
         </nav>
         <div className="game-actions">
-          <AppearanceButton />
+          {!import.meta.env.SSR && <AppearanceButton />}
           {user ? <Link to="/dashboard" className="gd-link solid">My Dashboard</Link> : (
             <>
               <Link to="/login?mode=login" className="gd-link">Log in</Link>

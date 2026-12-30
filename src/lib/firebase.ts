@@ -31,7 +31,8 @@ const appCheckDebugToken =
     ? import.meta.env.VITE_FIREBASE_APP_CHECK_DEBUG_TOKEN.trim()
     : "";
 const hasConfig = Boolean(
-  !forceMockFirebase &&
+  !import.meta.env.SSR &&
+    !forceMockFirebase &&
     firebaseConfig.apiKey &&
     firebaseConfig.authDomain &&
     firebaseConfig.projectId

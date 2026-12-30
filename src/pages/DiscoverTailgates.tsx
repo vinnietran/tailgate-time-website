@@ -12,6 +12,7 @@ import { HostProfile, initials } from "../features/discover/HostProfile";
 import { FindIcon } from "../features/discover/Sheet";
 import { IconCompass, IconLocation, IconSpark } from "../components/Icons";
 import { PublicTopNav } from "../components/PublicTopNav";
+import { DiscoverIntro } from "../components/DiscoverIntro";
 import SiteFooter from "../components/SiteFooter";
 import { mockTailgates } from "../data/mockTailgates";
 import {
@@ -1594,6 +1595,8 @@ function Discover({storageKey}: {storageKey: string}) {
           <button aria-pressed={viewMode === "map"} onClick={() => setViewMode("map")}>Map</button>
         </div>
       </div>
+
+      {!user && <DiscoverIntro />}
 
       <div className="find-search" role="search">
         <div className="find-input find-location"

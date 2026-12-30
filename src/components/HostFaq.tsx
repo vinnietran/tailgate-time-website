@@ -1,3 +1,4 @@
+import StructuredData from "./StructuredData";
 import { STANDARD_PLATFORM_FEE_PERCENT } from "../utils/platformFees";
 const hostFaqs = [
   { question: "What does TailgateTime charge on paid tickets?", answer: `The standard platform fee is ${STANDARD_PLATFORM_FEE_PERCENT}% of paid ticket sales. Stripe processing is separate. Your dashboard shows any account-specific promotional rate and estimated payout.` },
@@ -8,5 +9,28 @@ const hostFaqs = [
   { question: "Is this for my kind of event?", answer: "TailgateTime is built for tailgate hosts and fans: private crews, free community gatherings, and paid pre-game parties. It is not a stadium ticket marketplace; a tailgate spot does not include admission to the game." }
 ];
 export default function HostFaq() {
- return <section className="audit-section audit-faq" aria-labelledby="host-faq-title"><h2 id="host-faq-title">Before you host</h2>{hostFaqs.map(item => <details key={item.question}><summary>{item.question}</summary><p>{item.answer}</p></details>)}<p><a href="/terms.html">Refund and payout terms</a> · <a href="/privacy-policy.html">How we handle your data</a> · <a href="/contact.html">Ask a question</a></p><script type="application/ld+json">{JSON.stringify({"@context":"https://schema.org","@type":"FAQPage",mainEntity:hostFaqs.map(item=>({"@type":"Question",name:item.question,acceptedAnswer:{"@type":"Answer",text:item.answer}}))})}</script></section>;
+  return (
+    <section className="audit-section audit-faq" aria-labelledby="host-faq-title">
+      <h2 id="host-faq-title">Before you host</h2>
+      {hostFaqs.map(item => (
+        <details key={item.question}>
+          <summary>{item.question}</summary>
+          <p>{item.answer}</p>
+        </details>
+      ))}
+      <p>
+        <a href="/terms.html">Refund and payout terms</a> ·{" "}
+        <a href="/privacy-policy.html">How we handle your data</a> ·{" "}
+        <a href="/contact.html">Ask a question</a>
+      </p>
+      <StructuredData data={{
+        "@type": "FAQPage",
+        mainEntity: hostFaqs.map(item => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: { "@type": "Answer", text: item.answer }
+        }))
+      }} />
+    </section>
+  );
 }

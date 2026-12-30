@@ -13,6 +13,13 @@ export function applyPageMetadata(pathname: string, fallbackTitle: string) {
   tag.content = content;
  };
  set("description", description);
+ // Deep links start on the noindex app shell. Restore normal indexing on
+ // public SPA navigation and keep account and invitation screens out of search.
+ if (data || key.startsWith("/hosts/")) {
+  document.head.querySelector('meta[name="robots"]')?.remove();
+ } else {
+  set("robots", "noindex");
+ }
  for (const [name, content] of Object.entries({ title, description, url: `${SITE_ORIGIN}${key}`, image: SHARE_IMAGE, type: "website" })) set(`og:${name}`, content, true);
  set("twitter:card", "summary_large_image"); set("twitter:title", title); set("twitter:description", description); set("twitter:image", SHARE_IMAGE);
  let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');

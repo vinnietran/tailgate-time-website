@@ -20,8 +20,8 @@ import {
   formatDateTimeRange
 } from "../utils/format";
 import { publicVisibility } from "../utils/publicVisibility";
-import appStoreBadge from "../../screenshots/app-store-badge.svg";
-import playStoreBadge from "../../screenshots/google-play-badge.png";
+import StructuredData from "../components/StructuredData";
+import { SITE_ORIGIN } from "../utils/pageMetadata";
 import { paidTailgateLink, trackPaidTailgateImpressions } from "../lib/paidTailgateAnalytics";
 
 const IOS_DOWNLOAD_URL =
@@ -355,12 +355,24 @@ export default function Home() {
 
   return (
     <>
+      <StructuredData data={{
+        "@graph": [
+          {
+            "@type": "Organization", "@id": SITE_ORIGIN + "/#organization",
+            name: "TailgateTime", url: SITE_ORIGIN + "/", logo: SITE_ORIGIN + "/images/pennant.svg"
+          },
+          {
+            "@type": "WebSite", name: "TailgateTime", url: SITE_ORIGIN + "/",
+            publisher: { "@id": SITE_ORIGIN + "/#organization" }
+          }
+        ]
+      }} />
       <PublicTopNav />
       <main className="game-home">
         <section className="game-lead">
           <div className="game-intro">
             <h1>Game day <span>starts here.</span></h1>
-            <p>Host a tailgate, invite your crew, and keep every RSVP in one place. Just here for the game? Find a spot in the lot.</p>
+            <p>Use TailgateTime to invite friends, track RSVPs and sell tailgate tickets. Looking for a spot? Find free and ticketed tailgates near the stadium.</p>
             <div className="lead-actions">
               <Link to={createLink} className="gd-link gold">
                 <svg width="19" height="19" viewBox="0 0 20 20" stroke="currentColor" strokeLinecap="round" strokeWidth="2" aria-hidden><path d="M10 3v14M3 10h14"/></svg>
@@ -370,10 +382,10 @@ export default function Home() {
             </div>
             <div className="homepage-cta-row game-stores">
               <a href={IOS_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
-                <img src={appStoreBadge} alt="Download on the App Store" />
+                <img src="/screenshots/app-store-badge.svg" alt="Download on the App Store" />
               </a>
               <a href={ANDROID_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
-                <img src={playStoreBadge} alt="Get it on Google Play" />
+                <img src="/screenshots/google-play-badge.png" alt="Get it on Google Play" />
               </a>
             </div>
           </div>
@@ -429,28 +441,30 @@ export default function Home() {
 
         <section className="game-communities">
           <h2>Meet the hosts</h2>
-          <div className="community-options" role="group" aria-label="Featured communities">
+          {import.meta.env.SSR ? (
+            <p><Link to="/customers">Meet Buffalo Tailgates and The Experience Event &amp; Tailgate</Link></p>
+          ) : <div className="community-options" role="group" aria-label="Featured communities">
             {featuredPartners.map((partner, index) => (
               <button key={partner.id} type="button" aria-pressed={activePartnerIndex === index}
                 onClick={() => { setActivePartnerIndex(index); setActivePartnerImage(0); }}>
                 <img src={partner.logo} alt="" loading="lazy" />{partner.shortName}
               </button>
             ))}
-          </div>
+          </div>}
           <article>
             <div className="community-gallery">
               <img src={photo.src} {...responsiveImage(photo.src)} alt={photo.alt} loading="lazy" />
-              <div>
+              {!import.meta.env.SSR && <div>
                 <button type="button" aria-label="Previous photo" onClick={() => setActivePartnerImage((activePartnerImage + activePartner.images.length - 1) % activePartner.images.length)}>‹</button>
                 <span aria-live="polite">{activePartnerImage + 1} / {activePartner.images.length}</span>
                 <button type="button" aria-label="Next photo" onClick={() => setActivePartnerImage((activePartnerImage + 1) % activePartner.images.length)}>›</button>
-              </div>
+              </div>}
             </div>
             <div className="community-description">
               <b>{activePartner.location}</b>
               <h3>{activePartner.name}</h3>
               <p>{activePartner.description}</p>
-              {openListingsLoading ? <p>Loading listings…</p> : openListingsError ? <p>{openListingsError}</p> :
+              {openListingsLoading ? null : openListingsError ? <p>{openListingsError}</p> :
                 activePartnerListings.map(listing => (
                   <Link key={listing.id} to={paidTailgateLink(listing.id, "host_page")}>
                     {listing.name} · {listing.priceLabel}

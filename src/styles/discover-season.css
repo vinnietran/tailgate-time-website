@@ -52,6 +52,7 @@
 .gd-find .find-input input:focus-visible { outline: none; }
 .gd-find > p, .find-sheet p, .find-empty p { color: var(--gd-muted); line-height: 1.4; }
 .gd-find > p { margin-top: .75em; }
+.gd-find > p a { color: var(--gd-teal); font-weight: 620; }
 .gd-find p[role="alert"], .gd-find .find-sold { color: var(--gd-danger); }
 
 .find-heading, .find-tabs-row, .find-mode, .find-tabs, .find-tools, .find-input {

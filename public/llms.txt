@@ -1,9 +1,18 @@
 # TailgateTime
 
-TailgateTime helps hosts and fans organize and find private, free, and paid tailgates.
+> TailgateTime helps hosts plan tailgates and fans find public gatherings before a game. Hosts can send private invitations, track RSVPs, sell tickets and check in guests. A tailgate ticket does not include stadium admission.
 
-- [Pricing](https://tailgate-time.com/pricing): Standard paid-event fee, processing, payouts and refunds.
-- [Features](https://tailgate-time.com/features): Guest lists, check-in, messages, payouts and Host Pages.
-- [Communities](https://tailgate-time.com/customers): Featured partners and public listings.
-- [Discover](https://tailgate-time.com/discover): Public events. Private invitations are not public listings.
-- [Terms](https://tailgate-time.com/terms): Refund and payout policies.
+## Hosting and attending
+
+- [TailgateTime](https://tailgate-time.com/): Plan a tailgate, download the app and read common host questions.
+- [Discover](https://tailgate-time.com/discover): Search free and ticketed public tailgates by city, team, stadium or host. Live search requires JavaScript. Private invitations stay out of Discover.
+- [Featured communities](https://tailgate-time.com/customers): Buffalo Tailgates and The Experience Event & Tailgate.
+- [Features](https://tailgate-time.com/features): Invitations, guest lists, check-in, messages, payouts and public Host Pages.
+- [Pricing](https://tailgate-time.com/pricing): Standard fees, processing costs, payout estimates and timing.
+
+## Company and support
+
+- [About](https://tailgate-time.com/about): Who TailgateTime serves and how it works.
+- [Support](https://tailgate-time.com/contact): Help with accounts, events, tickets and payouts.
+- [Terms](https://tailgate-time.com/terms): Ticket, cancellation, refund and payout policies.
+- [Privacy](https://tailgate-time.com/privacy-policy): Data practices and privacy inquiries.
