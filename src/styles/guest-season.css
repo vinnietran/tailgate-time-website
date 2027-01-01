@@ -552,6 +552,15 @@
   overflow: hidden;
 }
 
+.season-event .tailgate-details-carousel-card .tailgate-details-carousel-header h2 {
+  color: #fff;
+}
+
+.season-event .tailgate-details-carousel-nav {
+  width: 44px;
+  height: 44px;
+}
+
 .season-event .season-cover img,
 .season-event.tailgate-details-guest-view .tailgate-details-carousel-image {
   position: absolute;
@@ -785,9 +794,23 @@
     grid-row: auto;
   }
   .season-event.tailgate-details-guest-view > .tailgate-details-carousel-card {
-    aspect-ratio: 2;
     width: 100%;
     border-radius: 22px 22px 0 0;
+  }
+  /* Give the grid row an in-flow height even before the photo loads.
+     WebKit can collapse an aspect-ratio grid item with only positioned children. */
+  .season-event.tailgate-details-guest-view > .tailgate-details-carousel-card::before {
+    content: "";
+    display: block;
+    padding-top: 50%;
+  }
+  .season-event.tailgate-details-guest-view .tailgate-details-carousel-viewport {
+    position: absolute;
+    inset: 0;
+  }
+  .season-event.tailgate-details-guest-view .tailgate-details-carousel-image {
+    min-height: 0;
+    max-height: none;
   }
   .season-event.tailgate-details-guest-view > .tailgate-details-hero {
     margin-top: -16px;
@@ -797,6 +820,10 @@
 
 @media (max-width: 40rem) {
   .season-event.tailgate-details-stack { grid-template-columns: minmax(0, 1fr); }
+  .season-event .tailgate-host-media-card .tailgate-details-carousel-viewport {
+    min-height: 170px;
+    aspect-ratio: 2;
+  }
   .season-event .tailgate-command-center-stats .tailgate-details-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .season-event .tailgate-details-card .tailgate-details-key-facts { grid-template-columns: 1fr; }
   .season-event .tailgate-details-key-facts .tailgate-details-key-fact { border-right: 0; padding: .8rem 0; }

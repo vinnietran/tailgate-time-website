@@ -20,9 +20,9 @@ import {
   where
 } from "firebase/firestore";
 import { getFunctions, httpsCallable } from "firebase/functions";
-import { getBlob, getDownloadURL, ref } from "firebase/storage";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import AppShell from "../components/AppShell";
+import EventPhoto from "../components/EventPhoto";
 import {
   IconCalendar,
   IconCheckin,
@@ -53,8 +53,7 @@ import {
   app as firebaseApp,
   db,
   functions as firebaseFunctions,
-  getAppCheckTokenValue,
-  storage as firebaseStorage
+  getAppCheckTokenValue
 } from "../lib/firebase";
 import { mockTailgates } from "../data/mockTailgates";
 import { TailgateEvent, TailgateStatus, VisibilityType } from "../types";
@@ -1257,73 +1256,6 @@ function resolveCoverImageUrls(data: Record<string, unknown>): string[] {
   return uniqueStrings([...singles, ...arrays]);
 }
 
-function isHttpUrl(value: string) {
-  return /^https?:\/\//i.test(value);
-}
-
-function inferMimeTypeFromValue(value: string) {
-  const lower = value.toLowerCase();
-  if (lower.includes(".png")) return "image/png";
-  if (lower.includes(".webp")) return "image/webp";
-  if (lower.includes(".gif")) return "image/gif";
-  if (lower.includes(".heic")) return "image/heic";
-  return "image/jpeg";
-}
-
-function toInlineImageUrl(urlValue: string) {
-  if (!isHttpUrl(urlValue)) return urlValue;
-
-  try {
-    const parsed = new URL(urlValue);
-    const isFirebaseStorageHost =
-      parsed.hostname === "firebasestorage.googleapis.com" ||
-      parsed.hostname === "storage.googleapis.com";
-    if (!isFirebaseStorageHost) return urlValue;
-
-    if (!parsed.searchParams.has("alt")) {
-      parsed.searchParams.set("alt", "media");
-    }
-    if (!parsed.searchParams.has("response-content-disposition")) {
-      parsed.searchParams.set("response-content-disposition", "inline");
-    }
-    if (!parsed.searchParams.has("response-content-type")) {
-      parsed.searchParams.set("response-content-type", inferMimeTypeFromValue(urlValue));
-    }
-
-    return parsed.toString();
-  } catch {
-    return urlValue;
-  }
-}
-
-function extractStoragePathFromValue(value: string) {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-
-  if (!isHttpUrl(trimmed)) {
-    return trimmed.replace(/^\/+/, "");
-  }
-
-  try {
-    const parsed = new URL(trimmed);
-    const oSegmentMatch = parsed.pathname.match(/\/o\/(.+)$/);
-    if (oSegmentMatch?.[1]) {
-      return decodeURIComponent(oSegmentMatch[1]);
-    }
-
-    if (parsed.hostname === "storage.googleapis.com") {
-      const segments = parsed.pathname.split("/").filter(Boolean);
-      if (segments.length >= 2) {
-        return decodeURIComponent(segments.slice(1).join("/"));
-      }
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
-}
-
 function resolveTicketSalesCloseAt(
   data: Record<string, unknown>,
   startDateTime: Date | null
@@ -1505,7 +1437,7 @@ function toDetailFromMock(event: TailgateEvent): TailgateDetail {
   return {
     id: event.id,
     eventName: event.name,
-    coverImageUrls: event.coverImageUrl ? [event.coverImageUrl] : [],
+    coverImageUrls: resolveCoverImageUrls(event),
     hostId: event.hostUserId,
     hostName: "Host",
     coHostIds: [],
@@ -1563,9 +1495,6 @@ export default function TailgateDetails() {
   const eventSnapshotSectionRef = useRef<HTMLElement | null>(null);
   const participationSectionRef = useRef<HTMLDivElement | null>(null);
   const handledEditRouteRef = useRef(false);
-  const attemptedCoverImageResolutionRef = useRef<Set<string>>(new Set());
-  const attemptedCoverBlobFallbackRef = useRef<Set<string>>(new Set());
-  const createdCoverBlobUrlsRef = useRef<string[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1637,21 +1566,6 @@ export default function TailgateDetails() {
   const [showQuizEditor, setShowQuizEditor] = useState(false);
   const [eventStartInput, setEventStartInput] = useState("09:00");
   const [activeCoverIndex, setActiveCoverIndex] = useState(0);
-  const [resolvedCoverImageUrlsByRaw, setResolvedCoverImageUrlsByRaw] = useState<
-    Record<string, string>
-  >({});
-  const [blobCoverImageUrlsByRaw, setBlobCoverImageUrlsByRaw] = useState<
-    Record<string, string>
-  >({});
-  const [loadedCoverImagesByKey, setLoadedCoverImagesByKey] = useState<Record<string, boolean>>(
-    {}
-  );
-  const [coverImageLoadErrorsByRaw, setCoverImageLoadErrorsByRaw] = useState<
-    Record<string, string>
-  >({});
-  const [recoveringCoverImageByRaw, setRecoveringCoverImageByRaw] = useState<
-    Record<string, boolean>
-  >({});
   const [isInlineEditing, setIsInlineEditing] = useState(false);
   const [inlineEditSaving, setInlineEditSaving] = useState(false);
   const [inlineEditError, setInlineEditError] = useState<string | null>(null);
@@ -1705,181 +1619,6 @@ export default function TailgateDetails() {
     tone: "success" | "error";
     text: string;
   } | null>(null);
-  const rawCoverImageUrls = useMemo(() => detail?.coverImageUrls ?? [], [detail?.coverImageUrls]);
-
-  const clearCreatedCoverBlobUrls = () => {
-    createdCoverBlobUrlsRef.current.forEach((blobUrl) => URL.revokeObjectURL(blobUrl));
-    createdCoverBlobUrlsRef.current = [];
-  };
-
-  const getDisplayCoverImageUrl = (rawUrl: string) => {
-    const normalized = rawUrl.trim();
-    const resolved =
-      blobCoverImageUrlsByRaw[rawUrl] ??
-      blobCoverImageUrlsByRaw[normalized] ??
-      resolvedCoverImageUrlsByRaw[rawUrl] ??
-      resolvedCoverImageUrlsByRaw[normalized] ??
-      normalized;
-    return toInlineImageUrl(resolved);
-  };
-
-  const canBrowserDecodeBlob = async (blob: Blob) =>
-    await new Promise<boolean>((resolve) => {
-      const objectUrl = URL.createObjectURL(blob);
-      const image = new Image();
-      image.onload = () => {
-        URL.revokeObjectURL(objectUrl);
-        resolve(true);
-      };
-      image.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
-        resolve(false);
-      };
-      image.src = objectUrl;
-    });
-
-  const blobLooksLikeHeif = async (blob: Blob) => {
-    try {
-      const buffer = await blob.slice(0, 128).arrayBuffer();
-      const bytes = new Uint8Array(buffer);
-      if (bytes.length < 12) return false;
-
-      const toAscii = (start: number, length: number) =>
-        Array.from(bytes.slice(start, start + length))
-          .map((byte) => String.fromCharCode(byte))
-          .join("");
-
-      const fileTypeBox = toAscii(4, 4).toLowerCase();
-      if (fileTypeBox !== "ftyp") return false;
-
-      const header = toAscii(8, Math.max(0, bytes.length - 8)).toLowerCase();
-      return /(heic|heix|hevc|heim|heis|mif1|msf1)/.test(header);
-    } catch {
-      return false;
-    }
-  };
-
-  const convertHeifBlobWithHeicTo = async (blob: Blob) => {
-    try {
-      const converterModule = await import("heic-to");
-      const convertHeic = converterModule.heicTo as (args: {
-        blob: Blob;
-        type: string;
-        quality?: number;
-      }) => Promise<Blob>;
-      const convertedBlob = await convertHeic({
-        blob,
-        type: "image/jpeg",
-        quality: 0.92
-      });
-      if (!(convertedBlob instanceof Blob)) return null;
-      const convertedDecodable = await canBrowserDecodeBlob(convertedBlob);
-      return convertedDecodable ? convertedBlob : null;
-    } catch {
-      return null;
-    }
-  };
-
-  const convertHeifBlobWithHeic2Any = async (blob: Blob) => {
-    try {
-      const converterModule = await import("heic2any");
-      const convertHeicToAny = converterModule.default as (
-        options: Record<string, unknown>
-      ) => Promise<Blob | Blob[]>;
-      const converted = await convertHeicToAny({
-        blob,
-        toType: "image/jpeg",
-        quality: 0.92
-      });
-      const convertedBlob = Array.isArray(converted) ? converted[0] : converted;
-      if (!(convertedBlob instanceof Blob)) return null;
-      const convertedDecodable = await canBrowserDecodeBlob(convertedBlob);
-      return convertedDecodable ? convertedBlob : null;
-    } catch {
-      return null;
-    }
-  };
-
-  const convertBlobToJpegIfNeeded = async (blob: Blob) => {
-    const alreadyDecodable = await canBrowserDecodeBlob(blob);
-    if (alreadyDecodable) return blob;
-    const looksLikeHeif = await blobLooksLikeHeif(blob);
-    if (!looksLikeHeif) return null;
-
-    const convertedWithHeicTo = await convertHeifBlobWithHeicTo(blob);
-    if (convertedWithHeicTo) return convertedWithHeicTo;
-
-    return await convertHeifBlobWithHeic2Any(blob);
-  };
-
-  const createCoverBlobFallback = async (rawUrl: string) => {
-    if (!firebaseStorage) return false;
-    const candidate = getDisplayCoverImageUrl(rawUrl);
-    const normalizedCandidate = candidate.trim();
-    if (!normalizedCandidate) return false;
-    if (normalizedCandidate.startsWith("blob:") || normalizedCandidate.startsWith("data:")) {
-      return false;
-    }
-    if (attemptedCoverBlobFallbackRef.current.has(normalizedCandidate)) return false;
-    attemptedCoverBlobFallbackRef.current.add(normalizedCandidate);
-
-    try {
-      const candidateStoragePath =
-        extractStoragePathFromValue(rawUrl) ?? extractStoragePathFromValue(normalizedCandidate);
-      let blob: Blob | null = null;
-
-      if (candidateStoragePath) {
-        try {
-          blob = await getBlob(ref(firebaseStorage, candidateStoragePath));
-        } catch {
-          blob = null;
-        }
-      }
-
-      if (!blob) {
-        const response = await fetch(normalizedCandidate);
-        if (!response.ok) return false;
-        blob = await response.blob();
-      }
-
-      if (blob.size <= 0) return false;
-      if (
-        blob.type.startsWith("text/") ||
-        blob.type.includes("json") ||
-        blob.type.includes("xml")
-      ) {
-        return false;
-      }
-
-      const typedBlob =
-        blob.type && blob.type.startsWith("image/")
-          ? blob
-          : new Blob([blob], { type: inferMimeTypeFromValue(normalizedCandidate) });
-      const renderableBlob = await convertBlobToJpegIfNeeded(typedBlob);
-      if (!(renderableBlob instanceof Blob)) return false;
-      const blobUrl = URL.createObjectURL(renderableBlob);
-      createdCoverBlobUrlsRef.current.push(blobUrl);
-
-      const normalizedRaw = rawUrl.trim();
-      setBlobCoverImageUrlsByRaw((previous) => ({
-        ...previous,
-        [rawUrl]: blobUrl,
-        [normalizedRaw]: blobUrl,
-        [normalizedCandidate]: blobUrl
-      }));
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  useEffect(
-    () => () => {
-      clearCreatedCoverBlobUrls();
-    },
-    []
-  );
-
   useEffect(() => {
     if (!id) {
       setError("Missing tailgate id.");
@@ -1952,90 +1691,7 @@ export default function TailgateDetails() {
 
   useEffect(() => {
     setActiveCoverIndex(0);
-    attemptedCoverImageResolutionRef.current.clear();
-    attemptedCoverBlobFallbackRef.current.clear();
-    setResolvedCoverImageUrlsByRaw({});
-    setBlobCoverImageUrlsByRaw({});
-    setLoadedCoverImagesByKey({});
-    setCoverImageLoadErrorsByRaw({});
-    setRecoveringCoverImageByRaw({});
-    clearCreatedCoverBlobUrls();
   }, [detail?.id]);
-
-  useEffect(() => {
-    const storageService = firebaseStorage;
-    if (!storageService || rawCoverImageUrls.length === 0) return;
-    let isCancelled = false;
-
-    const uniqueRawUrls = Array.from(
-      new Set(
-        rawCoverImageUrls
-          .map((url) => url.trim())
-          .filter((url) => url.length > 0)
-      )
-    );
-
-    const urlsToResolve = uniqueRawUrls.filter((rawUrl) => {
-      if (resolvedCoverImageUrlsByRaw[rawUrl]) return false;
-      if (attemptedCoverImageResolutionRef.current.has(rawUrl)) return false;
-      if (!isHttpUrl(rawUrl)) return true;
-      return (
-        rawUrl.includes("firebasestorage.googleapis.com") ||
-        rawUrl.includes("storage.googleapis.com")
-      );
-    });
-    if (urlsToResolve.length === 0) return;
-
-    const resolveUrlFromStorage = async (rawUrl: string) => {
-      const normalized = rawUrl.replace(/^\/+/, "");
-      try {
-        if (!isHttpUrl(normalized)) {
-          return await getDownloadURL(ref(storageService, normalized));
-        }
-        if (
-          normalized.includes("firebasestorage.googleapis.com") ||
-          normalized.includes("storage.googleapis.com")
-        ) {
-          return await getDownloadURL(ref(storageService, normalized));
-        }
-        return normalized;
-      } catch {
-        return rawUrl;
-      }
-    };
-
-    const resolveUrls = async () => {
-      const mappedEntries = await Promise.all(
-        urlsToResolve.map(async (rawUrl) => {
-          attemptedCoverImageResolutionRef.current.add(rawUrl);
-          const resolvedUrl = await resolveUrlFromStorage(rawUrl);
-          return [rawUrl, resolvedUrl] as const;
-        })
-      );
-
-      if (isCancelled) return;
-      const nextMap: Record<string, string> = {};
-      mappedEntries.forEach(([rawUrl, resolvedUrl]) => {
-        if (!resolvedUrl) return;
-        const normalizedRaw = rawUrl.trim();
-        nextMap[rawUrl] = resolvedUrl;
-        nextMap[normalizedRaw] = resolvedUrl;
-      });
-
-      if (Object.keys(nextMap).length > 0) {
-        setResolvedCoverImageUrlsByRaw((previous) => ({
-          ...previous,
-          ...nextMap
-        }));
-      }
-    };
-
-    void resolveUrls();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [rawCoverImageUrls, resolvedCoverImageUrlsByRaw]);
 
   useEffect(() => {
     setIsInlineEditing(false);
@@ -2708,40 +2364,13 @@ export default function TailgateDetails() {
     ? `${mapCoords.lat},${mapCoords.lng}`
     : generalLocationQuery ?? "";
   const canOpenMaps = locationDirectionQuery.trim().length > 0;
-  const coverImageUrls = rawCoverImageUrls;
+  const coverImageUrls = detail?.coverImageUrls ?? [];
   const safeCoverIndex =
     coverImageUrls.length > 0
       ? Math.min(activeCoverIndex, coverImageUrls.length - 1)
       : 0;
-  const activeCoverImageRaw =
-    coverImageUrls[safeCoverIndex] ?? coverImageUrls[0] ?? null;
-  const activeCoverImageUrl = activeCoverImageRaw
-    ? getDisplayCoverImageUrl(activeCoverImageRaw)
-    : null;
+  const activeCoverSource = coverImageUrls[safeCoverIndex];
   const hasMultipleCoverImages = coverImageUrls.length > 1;
-  const activeCoverImageErrorUrl = activeCoverImageRaw
-    ? coverImageLoadErrorsByRaw[activeCoverImageRaw] ??
-      coverImageLoadErrorsByRaw[activeCoverImageRaw.trim()] ??
-      null
-    : null;
-  const activeCoverImageLoadingKey =
-    activeCoverImageRaw && activeCoverImageUrl
-      ? `${activeCoverImageRaw}:${activeCoverImageUrl}`
-      : null;
-  const activeCoverImageLoaded = activeCoverImageLoadingKey
-    ? Boolean(loadedCoverImagesByKey[activeCoverImageLoadingKey])
-    : false;
-  const isRecoveringActiveCoverImage = activeCoverImageRaw
-    ? Boolean(
-        recoveringCoverImageByRaw[activeCoverImageRaw] ??
-          recoveringCoverImageByRaw[activeCoverImageRaw.trim()]
-      )
-    : false;
-  const hasActiveCoverImageLoadError = Boolean(activeCoverImageErrorUrl);
-  const showActiveCoverImageLoading =
-    Boolean(activeCoverImageUrl) &&
-    !activeCoverImageLoaded &&
-    (!hasActiveCoverImageLoadError || isRecoveringActiveCoverImage);
   const mapUrl = canOpenMaps ? buildMapEmbedUrl(locationDirectionQuery, MAPS_API_KEY) : null;
   const checkoutResult = useMemo(() => {
     const params = new URLSearchParams(location.search);
@@ -4006,41 +3635,6 @@ export default function TailgateDetails() {
     setActiveCoverIndex((current) =>
       current >= coverImageUrls.length - 1 ? 0 : current + 1
     );
-  };
-
-  const handleActiveCoverImageError = (rawUrl: string, renderedUrl: string) => {
-    const normalizedRaw = rawUrl.trim();
-    setRecoveringCoverImageByRaw((previous) => ({
-      ...previous,
-      [rawUrl]: true,
-      [normalizedRaw]: true
-    }));
-
-    void (async () => {
-      const recovered = await createCoverBlobFallback(rawUrl);
-      setRecoveringCoverImageByRaw((previous) => {
-        const next = { ...previous };
-        delete next[rawUrl];
-        delete next[normalizedRaw];
-        return next;
-      });
-
-      if (recovered) {
-        setCoverImageLoadErrorsByRaw((previous) => {
-          const next = { ...previous };
-          delete next[rawUrl];
-          delete next[normalizedRaw];
-          return next;
-        });
-        return;
-      }
-
-      setCoverImageLoadErrorsByRaw((previous) => ({
-        ...previous,
-        [rawUrl]: renderedUrl,
-        [normalizedRaw]: renderedUrl
-      }));
-    })();
   };
 
   const handleCheckoutPress = async () => {
@@ -5497,12 +5091,12 @@ export default function TailgateDetails() {
               {cancelTailgateFeedback.text}
             </section>
           ) : null}
-          {!isHostUser && !activeCoverImageUrl ? (
+          {!isHostUser && !activeCoverSource ? (
             <div className="tailgate-details-card tailgate-details-carousel-card season-cover" aria-hidden="true">
               <img src="/images/discover-community.jpg" alt="" />
             </div>
           ) : null}
-          {activeCoverImageUrl ? (
+          {activeCoverSource ? (
             <article
               className={`tailgate-details-card tailgate-details-carousel-card${
                 isHostUser ? " tailgate-host-dashboard-card tailgate-host-media-card tailgate-host-full-span" : ""
@@ -5515,56 +5109,10 @@ export default function TailgateDetails() {
                 </span>
               </div>
               <div className="tailgate-details-carousel-viewport">
-                {showActiveCoverImageLoading ? (
-                  <span className="tailgate-details-carousel-image-loading" aria-hidden="true">
-                    <span className="tailgate-details-carousel-image-spinner" />
-                  </span>
-                ) : null}
-                {hasActiveCoverImageLoadError && !isRecoveringActiveCoverImage ? (
-                  <span className="tailgate-details-carousel-image-fallback">
-                    Image unavailable.{" "}
-                    <a
-                      href={activeCoverImageErrorUrl ?? activeCoverImageUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Open image
-                    </a>
-                  </span>
-                ) : null}
-                <img
-                  className={`tailgate-details-carousel-image${
-                    showActiveCoverImageLoading ? " is-loading" : ""
-                  }`}
-                  src={activeCoverImageUrl}
+                <EventPhoto
+                  key={`${detail.id}:${activeCoverSource}`}
+                  source={activeCoverSource}
                   alt={`${detail.eventName} cover`}
-                  loading="lazy"
-                  onLoad={() => {
-                    if (!activeCoverImageRaw) return;
-                    const normalizedRaw = activeCoverImageRaw.trim();
-                    setRecoveringCoverImageByRaw((previous) => {
-                      const next = { ...previous };
-                      delete next[activeCoverImageRaw];
-                      delete next[normalizedRaw];
-                      return next;
-                    });
-                    if (activeCoverImageLoadingKey) {
-                      setLoadedCoverImagesByKey((previous) => {
-                        if (previous[activeCoverImageLoadingKey]) return previous;
-                        return { ...previous, [activeCoverImageLoadingKey]: true };
-                      });
-                    }
-                    setCoverImageLoadErrorsByRaw((previous) => {
-                      const next = { ...previous };
-                      delete next[activeCoverImageRaw];
-                      delete next[normalizedRaw];
-                      return next;
-                    });
-                  }}
-                  onError={() => {
-                    if (!activeCoverImageRaw || !activeCoverImageUrl) return;
-                    handleActiveCoverImageError(activeCoverImageRaw, activeCoverImageUrl);
-                  }}
                 />
                 {hasMultipleCoverImages ? (
                   <>

@@ -6344,6 +6344,7 @@ a {
 }
 
 .tailgate-details-carousel-image {
+  position: relative;
   width: 100%;
   height: 100%;
   display: block;
@@ -6351,17 +6352,15 @@ a {
   object-position: center;
 }
 
-.tailgate-details-carousel-image.is-loading {
-  opacity: 0.12;
-}
-
 .tailgate-details-carousel-image-loading {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
+  /* Keep the placeholder behind the photo as soon as the browser paints it. */
+  isolation: isolate;
   background: linear-gradient(145deg, rgba(11, 23, 41, 0.7), rgba(18, 35, 61, 0.58));
-  z-index: 1;
+  animation: show-photo-loader 0s 250ms backwards;
   pointer-events: none;
 }
 
@@ -6372,6 +6371,15 @@ a {
   border: 3px solid rgba(255, 255, 255, 0.24);
   border-top-color: var(--gold-300);
   animation: tailgate-details-carousel-spin 0.9s linear infinite;
+}
+
+@keyframes show-photo-loader {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tailgate-details-carousel-image-spinner { animation: none; }
 }
 
 @keyframes tailgate-details-carousel-spin {
